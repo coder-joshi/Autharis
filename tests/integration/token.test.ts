@@ -14,6 +14,8 @@ import { userService } from "../../apps/server/src/modules/identity/user.service
 import { resetDatabase } from "../helpers/db.js";
 import { csrfFrom } from "../helpers/http.js";
 import { hashPassword } from "../../apps/server/src/infrastructure/cryptography/password.js";
+import { createLocalJWKSet, jwtVerify } from "jose";
+import { atHash } from "../../apps/server/src/modules/oidc/id-token.service.js";
 
 const callback = "https://app.example.com/callback";
 const verifier = "v".repeat(43);
@@ -57,16 +59,22 @@ async function signedInAgent(): Promise<{
 
 async function obtainCode(
   clientId: string,
-  options: { verifier?: string; includeChallenge?: boolean } = {},
+  options: {
+    verifier?: string;
+    includeChallenge?: boolean;
+    scope?: string;
+    nonce?: string;
+  } = {},
 ) {
   const { agent, user } = await signedInAgent();
   const params = new URLSearchParams({
     client_id: clientId,
     redirect_uri: callback,
     response_type: "code",
-    scope: "openid profile",
+    scope: options.scope ?? "openid profile",
     state: "token-state",
   });
+  if (options.nonce) params.set("nonce", options.nonce);
   if (options.includeChallenge !== false) {
     params.set("code_challenge", challenge);
     params.set("code_challenge_method", "S256");
@@ -135,6 +143,38 @@ describe("OAuth token endpoint", () => {
     expect(res.body.token_type).toBe("Bearer");
     expect(res.body.expires_in).toBe(600);
     expect(res.body.scope).toBe("openid profile");
+    expect(res.body.id_token).toEqual(expect.any(String));
+    const jwks = (await request(createApp()).get("/jwks")).body;
+    const { payload, protectedHeader } = await jwtVerify(
+      res.body.id_token,
+      createLocalJWKSet(jwks),
+      {
+        issuer: "http://localhost:3000",
+        audience: client.clientId,
+        algorithms: ["RS256"],
+      },
+    );
+    expect(protectedHeader.kid).toBe(jwks.keys[0].kid);
+    expect(payload.sub).toBe(user.id);
+    expect(payload.iss).toBe("http://localhost:3000");
+    expect(payload.aud).toBe(client.clientId);
+    expect(payload.exp! - payload.iat!).toBe(600);
+    expect(payload.auth_time).toEqual(expect.any(Number));
+    expect(payload.at_hash).toBe(atHash(res.body.access_token));
+    await expect(
+      jwtVerify(res.body.id_token, createLocalJWKSet(jwks), {
+        issuer: "https://wrong-issuer.example",
+        audience: client.clientId,
+        algorithms: ["RS256"],
+      }),
+    ).rejects.toThrow();
+    await expect(
+      jwtVerify(res.body.id_token, createLocalJWKSet(jwks), {
+        issuer: "http://localhost:3000",
+        audience: "wrong-client",
+        algorithms: ["RS256"],
+      }),
+    ).rejects.toThrow();
     expect(res.headers["cache-control"]).toBe("no-store");
     expect(res.headers.pragma).toBe("no-cache");
     const [token] = await db.select().from(accessTokens);
@@ -142,6 +182,60 @@ describe("OAuth token endpoint", () => {
     expect(token!.tokenHash).not.toBe(res.body.access_token);
     expect(token!.clientRef).toBe(client.id);
     expect(token!.userId).toBe(user.id);
+  });
+
+  it("rejects an ID token modified after signing or with an untrusted algorithm", async () => {
+    const { client } = await makeClient();
+    const { code } = await obtainCode(client.clientId);
+    const response = await tokenRequest(codeFields(code), {
+      clientId: client.clientId,
+      secret: "",
+      method: "none",
+    });
+    const jwks = (await request(createApp()).get("/jwks")).body;
+    const [header, payload, signature] = response.body.id_token.split(".");
+    const editedPayload = Buffer.from(JSON.stringify({ sub: "attacker" })).toString("base64url");
+    await expect(
+      jwtVerify(`${header}.${editedPayload}.${signature}`, createLocalJWKSet(jwks), {
+        issuer: "http://localhost:3000",
+        audience: client.clientId,
+        algorithms: ["RS256"],
+      }),
+    ).rejects.toThrow();
+    const noneHeader = Buffer.from(JSON.stringify({ alg: "none", kid: jwks.keys[0].kid })).toString(
+      "base64url",
+    );
+    await expect(
+      jwtVerify(`${noneHeader}.${payload}.`, createLocalJWKSet(jwks), {
+        issuer: "http://localhost:3000",
+        audience: client.clientId,
+        algorithms: ["RS256"],
+      }),
+    ).rejects.toThrow();
+  });
+
+  it("echoes nonce and returns only claims granted by scope", async () => {
+    const { client } = await makeClient();
+    const { code, user } = await obtainCode(client.clientId, {
+      scope: "openid email",
+      nonce: "nonce-for-this-login",
+    });
+    const response = await tokenRequest(codeFields(code), {
+      clientId: client.clientId,
+      secret: "",
+      method: "none",
+    });
+    const jwks = (await request(createApp()).get("/jwks")).body;
+    const { payload } = await jwtVerify(response.body.id_token, createLocalJWKSet(jwks), {
+      issuer: "http://localhost:3000",
+      audience: client.clientId,
+      algorithms: ["RS256"],
+    });
+    expect(payload.nonce).toBe("nonce-for-this-login");
+    expect(payload.email).toBe(user.email);
+    expect(payload.email_verified).toBe(true);
+    expect(payload.name).toBeUndefined();
+    expect(payload.updated_at).toBeUndefined();
   });
 
   it.each([
