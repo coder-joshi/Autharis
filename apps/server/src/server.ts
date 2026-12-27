@@ -14,7 +14,12 @@ const server = app.listen(env.PORT, (err) => {
     void closeDatabase().finally(() => process.exit(1));
     return;
   }
-  logger.info({ port: env.PORT }, `Autharis listening on port ${env.PORT}`);
+  const address = server.address();
+  if (address && typeof address === "object") {
+    logger.info({ port: address.port }, `Autharis listening on port ${address.port}`);
+  } else {
+    logger.info("Autharis listening");
+  }
 });
 
 let shuttingDown = false;
