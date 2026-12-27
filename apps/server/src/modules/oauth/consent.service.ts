@@ -1,6 +1,7 @@
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "../../infrastructure/database/db.js";
 import { userConsents } from "../../infrastructure/database/schema.js";
+import { revokeTokensForUserAndClient } from "../tokens/revocation.service.js";
 export const consentService = {
   async get(userId: string, clientRef: string) {
     const [row] = await db
@@ -25,5 +26,6 @@ export const consentService = {
     await db
       .delete(userConsents)
       .where(and(eq(userConsents.userId, userId), eq(userConsents.clientRef, clientRef)));
+    await revokeTokensForUserAndClient(userId, clientRef);
   },
 };
