@@ -19,7 +19,7 @@ Before announcing Autharis or making the repository public, verify every item fr
 - [x] `SECURITY.md` is present with private vulnerability reporting instructions.
 - [x] `CONTRIBUTING.md` is present.
 - [x] `CHANGELOG.md` is present (Keep a Changelog format, upgrade notes section).
-- [ ] Issue templates exist under `.github/ISSUE_TEMPLATE/`.
+- [x] Issue templates exist under `.github/ISSUE_TEMPLATE/`.
 - [ ] **Private vulnerability reporting** is enabled in GitHub Security settings (matches `SECURITY.md`).
 - [ ] **Secret scanning** and **Push protection** are enabled.
 - [ ] **Dependabot alerts** and security updates are enabled (`.github/dependabot.yml` is already configured).
