@@ -4,6 +4,7 @@ import cookieParser from "cookie-parser";
 import express from "express";
 import helmet from "helmet";
 import { env } from "./config/env.js";
+import { httpLogger } from "./infrastructure/logging/logger.js";
 import {
   createLimiters,
   type LimitConfig,
@@ -28,9 +29,10 @@ export interface AppOptions {
 const publicDir = fileURLToPath(new URL("../public", import.meta.url));
 export function createApp(options: AppOptions = {}) {
   const app = express();
+  app.use(httpLogger);
   app.disable("x-powered-by");
   app.set("trust proxy", env.TRUST_PROXY);
-  app.use(helmet({ referrerPolicy: { policy: "same-origin" } }));
+  app.use(helmet());
 
   app.use("/assets", express.static(publicDir, { index: false, maxAge: "1h" }));
   app.use(express.json({ limit: "32kb" }));

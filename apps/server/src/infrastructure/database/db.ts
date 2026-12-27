@@ -3,6 +3,7 @@ import type { NodePgQueryResultHKT } from "drizzle-orm/node-postgres";
 import type { PgDatabase } from "drizzle-orm/pg-core";
 import pg from "pg";
 import { env } from "../../config/env.js";
+import { logger } from "../logging/logger.js";
 import * as schema from "./schema.js";
 
 export const pool = new pg.Pool({
@@ -13,7 +14,7 @@ export const pool = new pg.Pool({
 });
 
 pool.on("error", (err) => {
-  console.error("Idle PostgreSQL client error", err.message);
+  logger.error({ err: err.message }, "Idle PostgreSQL client error");
 });
 
 export const db = drizzle({ client: pool, schema });

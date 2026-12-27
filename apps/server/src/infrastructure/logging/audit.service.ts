@@ -3,6 +3,7 @@ import type { Request } from "express";
 import { env } from "../../config/env.js";
 import { db } from "../database/db.js";
 import { auditEvents } from "../database/schema.js";
+import { logger } from "./logger.js";
 export type AuditEventRow = typeof auditEvents.$inferSelect;
 export interface AuditContext {
   ip?: string;
@@ -38,7 +39,7 @@ export async function audit(
     });
   } catch (err) {
     // Auditing is best effort: a logging failure must not take down sign-in.
-    console.error("audit write failed", eventType, (err as Error).message);
+    logger.error({ eventType, err: (err as Error).message }, "audit write failed");
   }
 }
 

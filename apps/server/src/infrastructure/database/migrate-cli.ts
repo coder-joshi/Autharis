@@ -1,9 +1,10 @@
+import { logger } from "../logging/logger.js";
 import { closeDatabase } from "./db.js";
 import { runMigrations } from "./migrate.js";
 
 try {
   await runMigrations();
-  console.log("Migrations applied");
+  logger.info("Migrations applied");
 } finally {
   await closeDatabase();
 }
