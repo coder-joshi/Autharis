@@ -122,16 +122,30 @@ Runnable zero-dependency examples (Node.js 22+):
 - [examples/confidential-client/](examples/confidential-client/README.md) — Server-side confidential client using Authorization Code + PKCE (`S256`) and `client_secret_basic`, ID token verification via `/jwks`, `/userinfo`, and `/revoke`.
 - [examples/public-spa/](examples/public-spa/README.md) — Browser SPA public client using Web Crypto PKCE (`S256`), `token_endpoint_auth_method: "none"`, `/userinfo`, and `/revoke`.
 
+## Known Limitations
+
+From [docs/threat-model.md](docs/threat-model.md):
+
+- No multi-factor authentication. Add TOTP or WebAuthn before production use.
+- No password breach check (for example the Have I Been Pwned range API).
+- One-instance rate limiting until a shared store is added.
+- Opaque access tokens require introspection for any separate resource server (not implemented).
+- No front-channel or back-channel logout; clients are not told when a user signs out.
+- The email provider is a placeholder (`ConsoleMailer`) until you configure `SMTP_URL` and `MAIL_FROM`.
+
 ## Documentation
 
-- [docs/integration-guide.md](docs/integration-guide.md) — Step-by-step OIDC integration guide
+- [docs/guides/quick-start.md](docs/guides/quick-start.md) — Local and Docker quick start
+- [docs/guides/client-registration.md](docs/guides/client-registration.md) — Registering confidential and public clients
+- [docs/guides/first-oidc-client.md](docs/guides/first-oidc-client.md) — Configuring your first OIDC client
+- [docs/guides/troubleshooting.md](docs/guides/troubleshooting.md) — Symptom/cause quick reference and fixes
 - [docs/api-reference.md](docs/api-reference.md) — HTTP endpoint reference
 - [docs/configuration.md](docs/configuration.md) — Environment variable reference
-- [docs/troubleshooting.md](docs/troubleshooting.md) — Common errors and fixes
 - [docs/deployment.md](docs/deployment.md) — Production deployment with Docker Compose and Caddy/nginx
 - [docs/operations.md](docs/operations.md) — Migrations, admin bootstrap, cleanup, key rotation, upgrades
 - [docs/backup-and-recovery.md](docs/backup-and-recovery.md) — Database and signing-key backup/restore
 - [docs/token-policy.md](docs/token-policy.md) — Token lifetimes, rotation, and revocation rules
+- [docs/compatibility.md](docs/compatibility.md) — Versioning, stable surface, and security-fix policy
 - [docs/architecture.md](docs/architecture.md) — System architecture and module boundaries
 - [docs/threat-model.md](docs/threat-model.md) — Threat model and mitigations
 - [docs/conformance.md](docs/conformance.md) — OpenID Connect conformance record (not yet run)

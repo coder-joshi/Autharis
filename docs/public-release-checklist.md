@@ -1,53 +1,52 @@
 # Public Repository & Release Checklist
 
-Use this checklist before making the repository public or tagging a release.
+Before announcing Autharis or making the repository public, verify every item from Step 21.4.
 
-## 1. Secret & History Hygiene
+## 1. README & Documentation Accuracy
 
-- [ ] Run `gitleaks` over the full git history with zero findings:
-  ```bash
-  gitleaks detect --source . --verbose
-  ```
-  (Or confirm the `secrets` job in `.github/workflows/security.yml` passes with `fetch-depth: 0`.)
-- [ ] Confirm no `.pem`, `.env` (except `.env.example`), `.keys/`, `keys/`, or `*.dump` files exist in git history:
-  ```bash
-  git log --all --full-history --stat -- "*.pem" "*.env" "*.env.*" "*.dump" ".keys/*" "keys/*"
-  ```
-- [ ] Rotate any credential that was ever accidentally exposed (removing a commit is not enough).
+- [x] `README.md` has a prominent **"pre-release, not production ready"** notice.
+- [x] `README.md` feature status column only marks items `Implemented and tested` when backed by a passing test (`Partial` or `Planned` otherwise).
+- [x] `README.md` includes the **Known limitations** list from [threat-model.md](./threat-model.md).
+- [x] `README.md` does **not** claim OpenID Connect certification or conformance.
+- [x] `docs/conformance.md` explicitly states **Not yet run.**
+- [x] `docs/production-readiness.md` is current.
+- [x] `docs/compatibility.md` documents the stable vs. internal surface and versioning policy.
+- [x] All Docker runtime container commands in docs use `node dist/...` (no `npm`, `npx`, or `corepack`).
 
-## 2. Repository Files & Accuracy
+## 2. Repository Files & Security Settings
 
 - [x] `LICENSE` is present (MIT).
 - [x] `SECURITY.md` is present with private vulnerability reporting instructions.
 - [x] `CONTRIBUTING.md` is present.
-- [x] `CHANGELOG.md` is present (currently `[Unreleased]`).
-- [x] `README.md` feature status column only marks items `Implemented and tested` when backed by passing tests.
-- [x] `README.md` does **not** claim OpenID Connect certification or conformance.
-- [x] `docs/conformance.md` explicitly states **Not yet run.**
-- [x] All Docker runtime container commands in docs use `node dist/...` (no `npm`, `npx`, or `corepack`).
-- [x] Example apps exist under `examples/` and run with zero extra dependencies.
+- [x] `CHANGELOG.md` is present (Keep a Changelog format, upgrade notes section).
+- [ ] Issue templates exist under `.github/ISSUE_TEMPLATE/`.
+- [ ] **Private vulnerability reporting** is enabled in GitHub Security settings (matches `SECURITY.md`).
+- [ ] **Secret scanning** and **Push protection** are enabled.
+- [ ] **Dependabot alerts** and security updates are enabled (`.github/dependabot.yml` is already configured).
+- [ ] Branch protection is configured on `main` (require PRs and required status checks).
 
-## 3. GitHub Repository Settings (Manual)
+## 3. Secret & History Hygiene
 
-- [ ] Enable **Private vulnerability reporting** in GitHub Security settings (matches `SECURITY.md`).
-- [ ] Enable **Secret scanning** and **Push protection**.
-- [ ] Enable **Dependabot alerts** and security updates (`.github/dependabot.yml` is already configured).
-- [ ] Confirm **CodeQL** (`.github/workflows/security.yml`) runs green on `main`.
-- [ ] Configure branch protection on `main`: require PRs, require CI (`check`, `audit`, `build-and-scan`, `codeql`, `secrets`) to pass, disallow force-pushes.
-- [ ] Review repository description, topics, and license badge.
+- [ ] Run `gitleaks detect --source . --verbose` over the full git history with zero findings (or verify the `secrets` job in `.github/workflows/security.yml` passes with `fetch-depth: 0`).
+- [x] Verified no `.pem`, `.env`, `.keys/`, `keys/`, or `*.dump` files exist in git history (`git log --all --full-history --stat -- "*.pem" "*.env" "*.dump" ".keys/*" "keys/*"` returned empty).
+- [ ] Rotate any credential that was ever accidentally exposed.
 
-## 4. Pre-Release & Release Steps (Manual)
+## 4. CI, Scanning & Rehearsals (Manual)
 
-- [ ] Run the full validation suite locally (`npm run validate` and `npm run dashboard:build`).
-- [ ] Run both example apps manually against a live Autharis instance (sign in, consent, verify claims, revoke, sign out).
-- [ ] Decide the first release version (`package.json` is currently `1.0.0`; consider `0.1.0` if tagging a pre-release while [production-readiness.md](./production-readiness.md) items remain open).
-- [ ] Update `CHANGELOG.md` with the release version and date.
-- [ ] Push commits to GitHub and merge PR into `main`.
-- [ ] Create and push the tag manually (triggers `.github/workflows/release.yml` to build and create a **draft** GitHub Release):
+- [ ] CI (`check`, `audit`), CodeQL (`codeql`), secret scanning (`secrets`), and Docker Trivy scan (`build-and-scan`) are all green on `main`.
+- [ ] A clean-install run (Step 20.8) succeeded using only [deployment.md](./deployment.md).
+- [ ] An upgrade run from the previous tag succeeded using only [operations.md](./operations.md).
+- [ ] Example app under `examples/express-client/` verified against a live Autharis instance (including replaying the callback URL to confirm the second code exchange fails).
+
+## 5. Tag & Publish (Manual)
+
+- [ ] Decide the release tag (`v0.1.0` recommended while pre-production criteria remain open; note `package.json` currently reads `1.0.0`).
+- [ ] Update `CHANGELOG.md` with the release version, date, and upgrade notes (naming any new migrations or env vars).
+- [ ] Push commits and merge PR into `main`.
+- [ ] Tag `v0.1.0` and push to trigger `.github/workflows/release.yml` (publishes lowercase image to GHCR via `docker/metadata-action` and creates the GitHub Release with generated notes):
   ```bash
   git tag -a v0.1.0 -m "v0.1.0"
   git push origin v0.1.0
   ```
-- [ ] Review the draft GitHub Release notes and publish manually when ready.
-- [ ] Flip the repository visibility from **Private** to **Public** in GitHub Settings.
-- [ ] If publishing packages or container images in the future, configure provenance/OIDC publishing separately.
+- [ ] Review the published GitHub Release and GHCR package visibility.
+- [ ] Switch the repository visibility from **Private** to **Public** in GitHub Settings.
