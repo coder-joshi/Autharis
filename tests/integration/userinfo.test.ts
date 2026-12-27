@@ -34,10 +34,7 @@ async function exchangeWithScope(scope: string) {
   const app = createApp();
   const agent = request.agent(app);
   const loginCsrf = await csrfFrom(agent, "/login");
-  const login = await agent
-    .post("/login")
-    .type("form")
-    .send({ _csrf: loginCsrf, email, password });
+  const login = await agent.post("/login").type("form").send({ _csrf: loginCsrf, email, password });
   expect(login.status).toBe(303);
 
   const params = new URLSearchParams({
