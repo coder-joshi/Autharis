@@ -1,0 +1,275 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Autharis Public SPA Example</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        max-width: 720px;
+        margin: 2rem auto;
+        padding: 0 1rem;
+        line-height: 1.5;
+      }
+      label {
+        display: block;
+        margin-top: 0.75rem;
+        font-weight: 600;
+      }
+      input {
+        width: 100%;
+        padding: 0.45rem;
+        box-sizing: border-box;
+      }
+      button {
+        margin-top: 1rem;
+        margin-right: 0.5rem;
+        padding: 0.5rem 1rem;
+        cursor: pointer;
+      }
+      pre {
+        background: #f4f4f5;
+        padding: 0.75rem;
+        overflow-x: auto;
+      }
+      .error {
+        color: #b91c1c;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Autharis Public SPA Example</h1>
+    <p>
+      Demonstrates Authorization Code + PKCE (<code>S256</code>) with
+      <code>token_endpoint_auth_method: "none"</code>, ID token verification via Web Crypto,
+      <code>/userinfo</code>, and <code>/revoke</code>.
+    </p>
+
+    <div id="config">
+      <label for="issuer">Autharis Issuer</label>
+      <input id="issuer" value="http://localhost:3000" />
+      <label for="clientId">Public Client ID</label>
+      <input id="clientId" placeholder="Paste your registered public clientId" />
+      <button id="loginBtn">Sign in with Autharis</button>
+    </div>
+
+    <div id="status" class="error"></div>
+
+    <div id="result" hidden>
+      <h2>ID Token Claims (verified via JWKS)</h2>
+      <pre id="claims"></pre>
+      <h2>UserInfo Response</h2>
+      <pre id="userinfo"></pre>
+      <button id="revokeBtn">Revoke Token &amp; Clear</button>
+    </div>
+
+    <script>
+      const STORE_KEY = "autharis_spa_example";
+      const REDIRECT_URI = `${window.location.origin}/callback`;
+
+      const $ = (id) => document.getElementById(id);
+      const statusEl = $("status");
+
+      function base64url(bytes) {
+        let binary = "";
+        for (const b of new Uint8Array(bytes)) binary += String.fromCharCode(b);
+        return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      }
+
+      function base64urlDecode(str) {
+        const padded = str
+          .replace(/-/g, "+")
+          .replace(/_/g, "/")
+          .padEnd(Math.ceil(str.length / 4) * 4, "=");
+        const binary = atob(padded);
+        return Uint8Array.from(binary, (c) => c.charCodeAt(0));
+      }
+
+      function randomString(byteLen) {
+        const bytes = new Uint8Array(byteLen);
+        crypto.getRandomValues(bytes);
+        return base64url(bytes);
+      }
+
+      async function sha256Base64url(input) {
+        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(input));
+        return base64url(digest);
+      }
+
+      async function verifyIdToken(idToken, discovery, clientId, expectedNonce) {
+        const parts = idToken.split(".");
+        if (parts.length !== 3) throw new Error("Malformed ID token");
+        const [rawHeader, rawPayload, rawSig] = parts;
+        const header = JSON.parse(new TextDecoder().decode(base64urlDecode(rawHeader)));
+        const payload = JSON.parse(new TextDecoder().decode(base64urlDecode(rawPayload)));
+        if (header.alg !== "RS256") throw new Error(`Unsupported alg: ${header.alg}`);
+
+        const jwksRes = await fetch(discovery.jwks_uri);
+        if (!jwksRes.ok) throw new Error(`JWKS fetch failed: HTTP ${jwksRes.status}`);
+        const { keys } = await jwksRes.json();
+        const jwk = keys.find((k) => k.kid === header.kid);
+        if (!jwk) throw new Error(`Key not found for kid: ${header.kid}`);
+
+        const key = await crypto.subtle.importKey(
+          "jwk",
+          jwk,
+          { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+          false,
+          ["verify"],
+        );
+        const ok = await crypto.subtle.verify(
+          "RSASSA-PKCS1-v1_5",
+          key,
+          base64urlDecode(rawSig),
+          new TextEncoder().encode(`${rawHeader}.${rawPayload}`),
+        );
+        if (!ok) throw new Error("Invalid ID token signature");
+
+        const now = Math.floor(Date.now() / 1000);
+        if (payload.iss !== discovery.issuer) throw new Error("Invalid issuer");
+        const audOk = Array.isArray(payload.aud)
+          ? payload.aud.includes(clientId)
+          : payload.aud === clientId;
+        if (!audOk) throw new Error("Invalid audience");
+        if (typeof payload.exp !== "number" || payload.exp < now - 30) {
+          throw new Error("ID token expired");
+        }
+        if (expectedNonce && payload.nonce !== expectedNonce) throw new Error("Invalid nonce");
+        return payload;
+      }
+
+      async function discover(issuer) {
+        const res = await fetch(`${issuer}/.well-known/openid-configuration`);
+        if (!res.ok) throw new Error(`Discovery failed: HTTP ${res.status}`);
+        return res.json();
+      }
+
+      $("loginBtn").addEventListener("click", async () => {
+        statusEl.textContent = "";
+        try {
+          const issuer = $("issuer").value.trim().replace(/\/+$/, "");
+          const clientId = $("clientId").value.trim();
+          if (!issuer || !clientId) {
+            statusEl.textContent = "Enter both issuer and clientId.";
+            return;
+          }
+          const discovery = await discover(issuer);
+          const state = randomString(16);
+          const nonce = randomString(16);
+          const codeVerifier = randomString(32);
+          const codeChallenge = await sha256Base64url(codeVerifier);
+
+          sessionStorage.setItem(
+            STORE_KEY,
+            JSON.stringify({ issuer, clientId, state, nonce, codeVerifier }),
+          );
+
+          const authUrl = new URL(discovery.authorization_endpoint);
+          authUrl.searchParams.set("response_type", "code");
+          authUrl.searchParams.set("client_id", clientId);
+          authUrl.searchParams.set("redirect_uri", REDIRECT_URI);
+          authUrl.searchParams.set("scope", "openid profile email");
+          authUrl.searchParams.set("state", state);
+          authUrl.searchParams.set("nonce", nonce);
+          authUrl.searchParams.set("code_challenge", codeChallenge);
+          authUrl.searchParams.set("code_challenge_method", "S256");
+
+          window.location.assign(authUrl.toString());
+        } catch (err) {
+          statusEl.textContent = err instanceof Error ? err.message : String(err);
+        }
+      });
+
+      let currentTokens = null;
+      let currentDiscovery = null;
+      let currentClientId = null;
+
+      $("revokeBtn").addEventListener("click", async () => {
+        try {
+          if (currentTokens?.access_token && currentDiscovery?.revocation_endpoint) {
+            await fetch(currentDiscovery.revocation_endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "application/x-www-form-urlencoded" },
+              body: new URLSearchParams({
+                client_id: currentClientId,
+                token: currentTokens.access_token,
+              }),
+            });
+          }
+        } finally {
+          currentTokens = null;
+          $("result").hidden = true;
+          history.replaceState({}, "", "/");
+        }
+      });
+
+      async function handleCallback() {
+        const params = new URLSearchParams(window.location.search);
+        if (!params.has("code") && !params.has("error")) return;
+
+        const savedRaw = sessionStorage.getItem(STORE_KEY);
+        sessionStorage.removeItem(STORE_KEY);
+        if (!savedRaw) {
+          statusEl.textContent = "Missing saved authorization state.";
+          return;
+        }
+        const saved = JSON.parse(savedRaw);
+        $("issuer").value = saved.issuer;
+        $("clientId").value = saved.clientId;
+
+        if (params.has("error")) {
+          statusEl.textContent = `${params.get("error")}: ${params.get("error_description") ?? ""}`;
+          return;
+        }
+
+        const discovery = await discover(saved.issuer);
+        const iss = params.get("iss");
+        if (iss && iss !== discovery.issuer) {
+          throw new Error("Callback issuer mismatch");
+        }
+        if (params.get("state") !== saved.state) {
+          throw new Error("State mismatch");
+        }
+
+        const tokenRes = await fetch(discovery.token_endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({
+            grant_type: "authorization_code",
+            client_id: saved.clientId,
+            code: params.get("code"),
+            redirect_uri: REDIRECT_URI,
+            code_verifier: saved.codeVerifier,
+          }),
+        });
+        if (!tokenRes.ok) {
+          throw new Error(`Token exchange failed (${tokenRes.status}): ${await tokenRes.text()}`);
+        }
+        const tokens = await tokenRes.json();
+        const claims = await verifyIdToken(tokens.id_token, discovery, saved.clientId, saved.nonce);
+
+        const userinfoRes = await fetch(discovery.userinfo_endpoint, {
+          headers: { Authorization: `Bearer ${tokens.access_token}` },
+        });
+        if (!userinfoRes.ok) {
+          throw new Error(`UserInfo failed: HTTP ${userinfoRes.status}`);
+        }
+        const userinfo = await userinfoRes.json();
+
+        currentTokens = tokens;
+        currentDiscovery = discovery;
+        currentClientId = saved.clientId;
+
+        $("claims").textContent = JSON.stringify(claims, null, 2);
+        $("userinfo").textContent = JSON.stringify(userinfo, null, 2);
+        $("result").hidden = false;
+        history.replaceState({}, "", "/");
+      }
+
+      handleCallback().catch((err) => {
+        statusEl.textContent = err instanceof Error ? err.message : String(err);
+      });
+    </script>
+  </body>
+</html>
