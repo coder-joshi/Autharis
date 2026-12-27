@@ -1,3 +1,4 @@
+/* global Buffer, URL, URLSearchParams, console, fetch, process */
 import crypto from "node:crypto";
 import http from "node:http";
 
