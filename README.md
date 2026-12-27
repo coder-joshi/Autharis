@@ -2,336 +2,164 @@
 
 **Your identity infrastructure. Your control.**
 
-Autharis is a self-hostable identity and authentication platform that gives developers control over how their applications manage users, logins, and identity.
+Autharis is a self-hostable identity and authentication platform built around OpenID Connect (OIDC) and OAuth 2.0. It runs as a modular monolith backed by PostgreSQL and includes an admin dashboard for managing clients, users, and audit logs.
 
-The project aims to make identity infrastructure easier to build, deploy, and maintain by providing a standards-based foundation for authentication and authorization.
+> **Project status:** Pre-release. Autharis is **not** production-ready yet. See [docs/production-readiness.md](docs/production-readiness.md) for open criteria. OpenID Connect conformance testing has **not yet been run** — see [docs/conformance.md](docs/conformance.md). Autharis does not claim OpenID Connect certification or conformance.
 
-Rather than requiring every application to implement its own identity system, Autharis aims to provide a centralized identity provider that applications can integrate with using established protocols such as OpenID Connect (OIDC) and OAuth 2.0.
+## Feature Status
 
-> **Project status:** Early development. Autharis is not production-ready. Features and APIs are subject to change.
+| Feature                                                  | Status                 | Evidence / Notes                                                                                                                                   |
+| -------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Identity management & email verification                 | Implemented and tested | `tests/integration/user.test.ts`, `tests/integration/authentication.test.ts`                                                                       |
+| Client registration & secret rotation                    | Implemented and tested | `tests/integration/client.test.ts`, `tests/integration/dashboard.test.ts`                                                                          |
+| Authorization Code Flow with PKCE (`S256`)               | Implemented and tested | `tests/security/authorization-request.test.ts`, `tests/security/pkce.test.ts`, `tests/security/redirect-uri.test.ts`                               |
+| Provider discovery (`/.well-known/openid-configuration`) | Implemented and tested | `tests/integration/discovery.test.ts`                                                                                                              |
+| JWKS endpoint (`/jwks`)                                  | Implemented and tested | `tests/integration/discovery.test.ts`, `tests/security/signing-keys.test.ts`                                                                       |
+| ID tokens (`RS256`)                                      | Implemented and tested | `tests/integration/token.test.ts`, `tests/security/signing-keys.test.ts`                                                                           |
+| UserInfo endpoint (`/userinfo`)                          | Implemented and tested | `tests/integration/userinfo.test.ts`                                                                                                               |
+| Session management                                       | Implemented and tested | `tests/integration/session.test.ts`, `tests/security/session-security.test.ts`                                                                     |
+| Refresh token rotation & revocation (`/revoke`)          | Implemented and tested | `tests/security/token-lifecycle.test.ts`                                                                                                           |
+| RP-initiated logout (`/logout`)                          | Implemented and tested | `tests/integration/logout.test.ts`                                                                                                                 |
+| HTTP hardening & authorization boundaries                | Implemented and tested | `tests/security/http-hardening.test.ts`, `tests/security/authorization-boundaries.test.ts`                                                         |
+| Health & readiness probes (`/health`, `/ready`)          | Implemented and tested | `tests/integration/health.test.ts`                                                                                                                 |
+| Admin dashboard & API (`/admin`)                         | Implemented and tested | `tests/integration/dashboard.test.ts`                                                                                                              |
+| PostgreSQL schema & migrations                           | Implemented and tested | `tests/integration/database.test.ts`                                                                                                               |
+| Self-hosted Docker deployment                            | Partial                | `Dockerfile`, `docker-compose.prod.yml`, `Caddyfile`, [docs/deployment.md](docs/deployment.md); clean-host restore/rotation rehearsal still manual |
+| OpenID Connect conformance suite                         | Planned                | Not yet run; see [docs/conformance.md](docs/conformance.md)                                                                                        |
+| Multi-factor authentication (TOTP/WebAuthn)              | Planned                | Required before production use                                                                                                                     |
+| Shared rate-limit store (multi-instance)                 | Planned                | Required for horizontal scaling                                                                                                                    |
+| Token introspection endpoint                             | Planned                | Access tokens are opaque and checked directly against PostgreSQL                                                                                   |
 
-## Why Autharis?
+## Technology Stack
 
-Authentication is a fundamental component of modern applications, but implementing it securely requires careful handling of identities, sessions, tokens, cryptographic keys, and authorization flows.
+| Component          | Technology                                                        |
+| ------------------ | ----------------------------------------------------------------- |
+| Language           | TypeScript                                                        |
+| Runtime            | Node.js (`>=22`)                                                  |
+| HTTP framework     | Express 5                                                         |
+| Validation         | Zod                                                               |
+| Cryptography / JWT | `jose`, `@node-rs/argon2`, Node.js `crypto`                       |
+| Database           | PostgreSQL 17                                                     |
+| ORM / migrations   | Drizzle ORM, `drizzle-kit`                                        |
+| Email              | `nodemailer` (SMTP in production; `ConsoleMailer` in development) |
+| Logging            | `pino`, `pino-http`                                               |
+| Security headers   | Helmet, `express-rate-limit`                                      |
+| Admin dashboard    | React 19, Vite, Tailwind CSS (`apps/dashboard`)                   |
+| Testing            | Vitest, Supertest                                                 |
+| Linting / format   | ESLint, Prettier                                                  |
 
-Developers often rely on managed identity services or build authentication systems themselves. While managed services simplify development, they can introduce external dependencies, pricing constraints, and limitations on infrastructure control. Building everything independently requires significant time and security expertise.
-
-Autharis aims to provide an alternative: **identity infrastructure that developers can self-host and control.**
-
-### Project goals
-
-- **Self-hostable:** Run identity infrastructure on infrastructure you control.
-- **Standards-based:** Build around established identity and authorization protocols.
-- **Developer-focused:** Make integration, configuration, and operation straightforward.
-- **Security-conscious:** Treat secure authentication, key management, and token handling as core requirements.
-- **Extensible:** Maintain a modular architecture that can evolve alongside the project.
-- **Transparent:** Keep implementation decisions and operational requirements documented.
-
-These are project goals, not claims that every capability is already implemented.
-
-## Intended Audience
-
-Autharis is being developed for:
-
-- Developers building web applications and APIs.
-- Teams seeking greater control over their authentication infrastructure.
-- Self-hosting enthusiasts who prefer operating their own services.
-- Developers exploring identity providers, OIDC, and OAuth 2.0.
-
-## Planned Features
-
-The following capabilities represent the project's intended direction. Their implementation status will evolve as development progresses.
-
-| Feature                           | Description                                                                          |
-| --------------------------------- | ------------------------------------------------------------------------------------ |
-| Identity management               | Manage user identities and associated information.                                   |
-| Client registration               | Register applications that integrate with Autharis.                                  |
-| OpenID Connect                    | Enable standardized user authentication for compatible applications.                 |
-| Authorization Code Flow with PKCE | Support a modern authorization flow for public clients and other applicable clients. |
-| Provider discovery                | Publish provider configuration through a standard discovery endpoint.                |
-| JWKS endpoint                     | Expose public signing keys for token verification.                                   |
-| ID tokens                         | Communicate authenticated user identity to OIDC clients.                             |
-| UserInfo endpoint                 | Provide identity claims to authorized clients.                                       |
-| Session management                | Establish and manage authenticated user sessions.                                    |
-| Token lifecycle management        | Handle token issuance, expiration, renewal, and revocation where applicable.         |
-| Management interface              | Provide tools for managing users, clients, and provider configuration.               |
-| Self-hosted deployment            | Document deployment, configuration, upgrades, and operational procedures.            |
-
-Only features that have been implemented and tested should be described as available.
-
-## Technology
-
-Autharis currently uses the following development stack.
-
-| Component                            | Technology            |
-| ------------------------------------ | --------------------- |
-| Language                             | TypeScript            |
-| Runtime                              | Node.js               |
-| HTTP framework                       | Express 5             |
-| Request and configuration validation | Zod                   |
-| Environment configuration            | dotenv                |
-| HTTP security headers                | Helmet                |
-| Database                             | PostgreSQL (planned)  |
-| ORM                                  | Drizzle ORM (planned) |
-| Testing                              | Vitest and Supertest  |
-| Linting                              | ESLint                |
-| Formatting                           | Prettier              |
-| Development execution                | tsx                   |
-
-The database and ORM are part of the intended architecture; they are not listed among the current dependencies in `package.json`.
-
-## Architecture
-
-Autharis is intended to follow a **modular monolith architecture**.
-
-The application will initially run as a single deployable service, with responsibilities separated into modules. This keeps development and deployment manageable without prematurely introducing the operational complexity of microservices.
-
-Planned architectural boundaries include:
-
-- **Identity:** User identities and associated data.
-- **Clients:** Applications registered with the identity provider.
-- **Authorization:** Authorization requests, consent where applicable, and authorization codes.
-- **Tokens:** Token issuance, signing, validation, and lifecycle management.
-- **Sessions:** Authenticated session creation and management.
-- **Configuration:** Environment configuration and validation.
-- **Database:** Persistence, schema definitions, and migrations.
-- **Security:** Cryptographic key management and security-sensitive operations.
-
-These boundaries describe the intended architecture and may change as implementation progresses.
-
-## Getting Started
+## Quick Start (Local Development)
 
 ### Prerequisites
 
-Before setting up Autharis, install:
+- Node.js 22+ and npm
+- PostgreSQL 17+
+- Bash and OpenSSL (for generating signing keys)
 
-- Node.js and npm.
-- Git.
-- Bash and OpenSSL for the planned signing-key generation workflow.
-
-PostgreSQL will also be required once database integration is implemented.
-
-### 1. Clone the repository
+### 1. Clone and install
 
 ```bash
 git clone https://github.com/coder-joshi/Autharis.git
 cd Autharis
-```
-
-### 2. Install dependencies
-
-```bash
 npm install
+npm --prefix apps/dashboard install
 ```
 
-### 3. Configure environment variables
-
-Create a local `.env` file using the project's example configuration, if available:
+### 2. Configure environment and signing key
 
 ```bash
 cp .env.example .env
+./scripts/generate-signing-key.sh
 ```
 
-Configure the variables required by the current implementation.
+Edit `.env` to set `DATABASE_URL`, `TEST_DATABASE_URL` (must end in `_test`), `AUTHARIS_ISSUER` (`http://localhost:3000`), and `AUTHARIS_SIGNING_KEY_PATH`. Never commit `.env` or `.pem` files.
 
-Never commit environment files containing credentials, secrets, or other sensitive configuration.
-
-### 4. Start the development server
+### 3. Migrate and bootstrap an admin
 
 ```bash
+npm run db:migrate
+npm run admin:create -- you@example.com
+```
+
+Open the one-time setup link printed by the CLI to set your administrator password.
+
+### 4. Run the server and dashboard
+
+```bash
+npm run dashboard:build
 npm run dev
 ```
 
-This executes the configured development command:
+The server listens on `http://localhost:3000`, and the admin dashboard is served at `http://localhost:3000/admin`.
+
+### 5. Run checks and tests
 
 ```bash
-tsx watch apps/server/src/server.ts
+npm run validate
 ```
 
-The server restarts automatically when watched files change.
+Or individually: `npm test`, `npm run typecheck`, `npm run lint`, `npm run format:check`, `npm run db:check`, `npm run build`.
 
-### 5. Run type checking
+## Docker Deployment
+
+The production Docker runtime image (`Dockerfile`) intentionally removes `npm`, `npx`, and `corepack`. Run container commands directly with `node dist/...`:
 
 ```bash
-npm run typecheck
+C="docker compose --env-file .env.production -f docker-compose.prod.yml"
+$C build
+$C up -d db
+$C run --rm autharis node dist/infrastructure/database/migrate-cli.js
+$C up -d autharis
+$C run --rm autharis node dist/cli/create-admin.js you@example.com
 ```
 
-This runs the TypeScript compiler without emitting output.
+See [docs/deployment.md](docs/deployment.md) for full reverse proxy, signing key, backup, and cleanup instructions.
 
-### 6. Build the project
+## Example Application
 
-```bash
-npm run build
-```
+- [examples/express-client/](examples/express-client/README.md) — Server-side public client using `express`, `express-session`, and `openid-client` (PKCE `S256`, no custom token validation).
 
-This invokes the TypeScript compiler using the repository's `tsconfig.json`.
+## Known Limitations
 
-### 7. Run the tests
+From [docs/threat-model.md](docs/threat-model.md):
 
-```bash
-npm test
-```
-
-To run tests in watch mode:
-
-```bash
-npm run test:watch
-```
-
-### 8. Lint the codebase
-
-```bash
-npm run lint
-```
-
-### 9. Check formatting
-
-```bash
-npm run format:check
-```
-
-To format the codebase:
-
-```bash
-npm run format
-```
-
-**Note:** These commands are configured in `package.json`. Their successful execution depends on the corresponding configuration files and implementation being in place.
-
-## Development Roadmap
-
-Autharis is being developed incrementally, with an emphasis on establishing a reliable foundation before expanding its identity capabilities.
-
-### Phase 1 — Project foundation
-
-- Establish the repository structure.
-- Configure TypeScript and development tooling.
-- Set up environment configuration and validation.
-- Establish linting, formatting, and testing conventions.
-- Introduce continuous integration.
-- Document architectural decisions.
-
-### Phase 2 — Database and cryptographic foundations
-
-- Integrate PostgreSQL and Drizzle ORM.
-- Define the initial database schema.
-- Establish versioned database migrations.
-- Implement signing-key generation and loading.
-- Define secure key storage and configuration practices.
-
-### Phase 3 — Identity and client management
-
-- Define user and identity models.
-- Implement client registration and persistence.
-- Establish validation and error-handling conventions.
-- Build authentication and session foundations.
-
-### Phase 4 — Core authorization flow
-
-- Implement the authorization endpoint.
-- Add Authorization Code Flow with PKCE.
-- Validate client configuration and redirect URIs.
-- Implement authorization-code issuance and validation.
-- Introduce the token endpoint.
-
-### Phase 5 — OpenID Connect
-
-- Implement provider discovery.
-- Publish the JWKS endpoint.
-- Issue and validate ID tokens.
-- Implement the UserInfo endpoint.
-- Validate token claims and protocol requirements.
-
-### Phase 6 — Sessions and token lifecycle
-
-- Define session expiration and invalidation.
-- Implement refresh-token handling where applicable.
-- Add replay protection and relevant abuse controls.
-- Establish signing-key rotation procedures.
-
-### Phase 7 — Management interface
-
-- Develop a management dashboard.
-- Add user and client administration.
-- Expose relevant configuration and operational information.
-
-### Phase 8 — Security and deployment
-
-- Document the threat model.
-- Expand unit and integration test coverage.
-- Test protocol conformance and security boundaries.
-- Review secret handling and key rotation.
-- Document deployment, backups, upgrades, and recovery.
-- Establish production-readiness criteria.
-
-This roadmap represents planned work, not a declaration that the listed features are complete.
-
-## Security
-
-Security is a core requirement for identity infrastructure.
-
-Autharis aims to follow these principles:
-
-- Use established authentication and authorization standards.
-- Validate redirect URIs and client configuration.
-- Protect authorization codes, tokens, sessions, and signing keys.
-- Avoid logging credentials or sensitive token contents.
-- Apply appropriate expiration and replay-prevention controls.
-- Separate private signing keys from publicly accessible verification keys.
-- Document security-sensitive configuration and deployment requirements.
-- Test unauthorized access paths and failure cases.
-
-Autharis is currently under development and should not be relied upon as a production identity provider until its implementation has undergone appropriate security review and testing.
-
-### Reporting vulnerabilities
-
-If you identify a security vulnerability, report it privately to the project maintainers rather than publicly disclosing exploitable details before a fix is available.
-
-A dedicated security reporting process can be established as the project matures.
+- No multi-factor authentication. Add TOTP or WebAuthn before production use.
+- No password breach check (for example the Have I Been Pwned range API).
+- One-instance rate limiting until a shared store is added.
+- Opaque access tokens require introspection for any separate resource server (not implemented).
+- No front-channel or back-channel logout; clients are not told when a user signs out.
+- The email provider is a placeholder (`ConsoleMailer`) until you configure `SMTP_URL` and `MAIL_FROM`.
 
 ## Documentation
 
-Architecture and implementation decisions will be documented in the `docs/` directory.
-
-Planned documents include:
-
-- `docs/architecture.md` — System architecture and module boundaries.
-- `docs/threat-model.md` — Security assumptions, threats, and mitigations.
-- `docs/decisions/0001-modular-monolith.md` — Rationale for the modular monolith architecture.
-
-Additional documentation will cover protocol behavior, configuration, deployment, and operations as those capabilities are implemented.
+- [docs/guides/quick-start.md](docs/guides/quick-start.md) — Local and Docker quick start
+- [docs/guides/client-registration.md](docs/guides/client-registration.md) — Registering confidential and public clients
+- [docs/guides/first-oidc-client.md](docs/guides/first-oidc-client.md) — Configuring your first OIDC client
+- [docs/guides/troubleshooting.md](docs/guides/troubleshooting.md) — Symptom/cause quick reference and fixes
+- [docs/api-reference.md](docs/api-reference.md) — HTTP endpoint reference
+- [docs/configuration.md](docs/configuration.md) — Environment variable reference
+- [docs/deployment.md](docs/deployment.md) — Production deployment with Docker Compose and Caddy/nginx
+- [docs/operations.md](docs/operations.md) — Migrations, admin bootstrap, cleanup, key rotation, upgrades
+- [docs/backup-and-recovery.md](docs/backup-and-recovery.md) — Database and signing-key backup/restore
+- [docs/token-policy.md](docs/token-policy.md) — Token lifetimes, rotation, and revocation rules
+- [docs/compatibility.md](docs/compatibility.md) — Versioning, stable surface, and security-fix policy
+- [docs/architecture.md](docs/architecture.md) — System architecture and module boundaries
+- [docs/threat-model.md](docs/threat-model.md) — Threat model and mitigations
+- [docs/conformance.md](docs/conformance.md) — OpenID Connect conformance record (not yet run)
+- [docs/production-readiness.md](docs/production-readiness.md) — Pre-production checklist
+- [docs/public-release-checklist.md](docs/public-release-checklist.md) — Public repository & release checklist
+- [SECURITY.md](SECURITY.md) — Vulnerability reporting policy
+- [CONTRIBUTING.md](CONTRIBUTING.md) — Contribution guidelines
+- [CHANGELOG.md](CHANGELOG.md) — Release history
 
 ## Contributing
 
-Autharis is in early development, and its architecture and interfaces may change.
+Contributions are welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
 
-Potential contributions include:
+## Security
 
-- Bug reports and reproducible test cases.
-- Documentation improvements.
-- Protocol and security reviews.
-- Automated tests.
-- Implementation improvements.
-- Deployment and operational guidance.
-
-Before contributing, review the existing issues and repository conventions.
-
-Contribution guidelines will be expanded as the project establishes its development workflow.
+Report security vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Do not open public issues for security vulnerabilities.
 
 ## License
 
-Autharis is licensed under the MIT License.
-
-See the [`LICENSE`](LICENSE) file for the complete license text.
-
-## Project Status
-
-Autharis is an early-stage project focused on building a self-hostable, standards-based identity provider.
-
-The immediate priority is to establish a maintainable foundation, implement the core authentication and authorization flows, and validate the security properties of the system before pursuing production deployments.
-
-The long-term goal is to make identity infrastructure easier for developers to understand, operate, and control.
-
----
-
-**Repository:** [coder-joshi/Autharis](https://github.com/coder-joshi/Autharis)
+Autharis is licensed under the MIT License. See [LICENSE](LICENSE).
