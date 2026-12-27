@@ -28,6 +28,16 @@ const envSchema = z.object({
   ID_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
   AUTH_CODE_TTL_SECONDS: z.coerce.number().int().min(10).max(600).default(60),
   ACCESS_TOKEN_TTL_SECONDS: z.coerce.number().int().min(60).max(3600).default(600),
+  REFRESH_TOKEN_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(300)
+    .default(14 * 24 * 3600),
+  REFRESH_ABSOLUTE_TTL_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(3600)
+    .default(30 * 24 * 3600),
   REQUIRE_EMAIL_VERIFICATION: envBool(true),
   TRUST_PROXY: z
     .string()

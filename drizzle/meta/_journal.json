@@ -43,6 +43,13 @@
       "when": 1795546129895,
       "tag": "0005_access-tokens",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798360338905,
+      "tag": "0006_refresh-tokens",
+      "breakpoints": true
     }
   ]
 }
