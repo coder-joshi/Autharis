@@ -1,5 +1,48 @@
 # Operations
 
+## Migrations
+
+Migrations are forward-only SQL files in `drizzle/`. Apply them explicitly (never use automatic schema sync):
+
+```bash
+C="docker compose --env-file .env.production -f docker-compose.prod.yml"
+$C run --rm autharis node dist/infrastructure/database/migrate-cli.js
+```
+
+Prefer expand-then-contract migrations so the previous image remains compatible with the new schema during upgrades or rollbacks.
+
+## Administrator bootstrap
+
+Create or promote an administrator using the CLI (there is no API or signup path to the `admin` role):
+
+```bash
+C="docker compose --env-file .env.production -f docker-compose.prod.yml"
+$C run --rm autharis node dist/cli/create-admin.js you@example.com
+```
+
+Treat the printed password-setup link as a credential and run it in a private terminal.
+
+## Expired-row cleanup
+
+Run cleanup daily via cron or a scheduled job:
+
+```bash
+C="docker compose --env-file .env.production -f docker-compose.prod.yml"
+$C run --rm autharis node dist/infrastructure/database/cleanup.js
+```
+
+Cleanup deletes `authorization_codes`, `access_tokens`, `refresh_tokens`, `sessions`, and `email_tokens` past their expiry plus a 7-day grace period. `audit_events` are kept.
+
+## Log handling
+
+Autharis logs structured JSON via `pino` and `pino-http` to stdout/stderr.
+
+- Request logs omit query strings to avoid leaking `state` or authorization codes.
+- Sensitive fields (`authorization`, `cookie`, `set-cookie`, `password`, `token`, `code`, `code_verifier`, `client_secret`, `access_token`, `refresh_token`, `id_token`) are redacted.
+- `/health` requests are excluded from HTTP access logs.
+- In production, `ConsoleMailer` refuses to start because it would print one-time links. Always configure `SMTP_URL` and `MAIL_FROM`.
+- Do not copy `create-admin.js` output (which contains a one-time setup link) into shared log sinks.
+
 ## Signing key rotation
 
 Rotate signing keys without interrupting token verification:
@@ -13,3 +56,23 @@ Rotate signing keys without interrupting token verification:
 ## Compromised signing key
 
 Switch to a fresh key immediately and remove the compromised public PEM from the extra directory in the same restart, so tokens signed by it stop validating. Revoke sessions and tokens as needed through the admin action, investigate relevant audit logs, and record an audit event.
+
+## Upgrade procedure
+
+1. Back up the database (see [backup-and-recovery.md](./backup-and-recovery.md)).
+2. Pull or build the new container image.
+3. Run migrations:
+   ```bash
+   C="docker compose --env-file .env.production -f docker-compose.prod.yml"
+   $C run --rm autharis node dist/infrastructure/database/migrate-cli.js
+   ```
+4. Restart Autharis:
+   ```bash
+   $C up -d autharis
+   ```
+5. Verify `/ready` returns `200`, `/.well-known/openid-configuration` returns the expected issuer and endpoints, and perform a real login.
+
+## Rollback procedure
+
+- Start the previous container image tag.
+- If a migration is not backward compatible with the previous image, restore the pre-upgrade database dump taken before upgrading.

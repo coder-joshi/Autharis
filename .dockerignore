@@ -1,0 +1,12 @@
+.git
+node_modules
+apps/dashboard/node_modules
+apps/dashboard/dist
+dist
+coverage
+.env
+.env.*
+!.env.example
+.keys
+*.pem
+keys

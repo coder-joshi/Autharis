@@ -50,7 +50,8 @@ export function createApp(options: AppOptions = {}) {
   app.use(createOidcRouter());
   app.use(createUserInfoRouter(limiters));
   app.use(createAdminRouter(limiters));
-  const dashboardDir = fileURLToPath(new URL("../../dashboard/dist", import.meta.url));
+  const dashboardDir =
+    env.DASHBOARD_DIR ?? fileURLToPath(new URL("../../dashboard/dist", import.meta.url));
   app.use("/admin", express.static(dashboardDir, { index: false, redirect: false }));
   app.get("/admin/*splat", (_req, res) => res.sendFile(path.join(dashboardDir, "index.html")));
   app.get("/admin", (_req, res) => res.sendFile(path.join(dashboardDir, "index.html")));

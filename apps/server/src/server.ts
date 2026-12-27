@@ -3,10 +3,12 @@ import { env } from "./config/env.js";
 import { closeDatabase } from "./infrastructure/database/db.js";
 import { loadSigningKeys } from "./infrastructure/cryptography/signing-keys.js";
 import { logger } from "./infrastructure/logging/logger.js";
+import { getMailer } from "./infrastructure/mail/mailer.js";
 
 const app = createApp();
 
 await loadSigningKeys();
+getMailer();
 
 const server = app.listen(env.PORT, (err) => {
   if (err) {

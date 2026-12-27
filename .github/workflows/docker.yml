@@ -1,0 +1,19 @@
+name: Docker
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  build-and-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t autharis:ci .
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: autharis:ci
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
