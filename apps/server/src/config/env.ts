@@ -54,6 +54,9 @@ const envSchema = z.object({
     .int()
     .min(300)
     .default(12 * 3600),
+  SMTP_URL: z.string().url().optional(),
+  MAIL_FROM: z.string().min(3).default("Autharis <no-reply@localhost>"),
+  DASHBOARD_DIR: z.string().optional(),
 });
 
 export const env = envSchema.parse(process.env);
