@@ -1,6 +1,6 @@
 /** Enable each optional discovery feature only when its endpoint is implemented. */
 export const features = {
-  userinfo: false,
+  userinfo: true,
   refreshTokens: false,
   revocation: false,
   endSession: false,

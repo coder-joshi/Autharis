@@ -1,8 +1,8 @@
-import { sql } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { env } from "../../config/env.js";
 import { randomToken, sha256Hex } from "../../infrastructure/cryptography/tokens.js";
 import { db } from "../../infrastructure/database/db.js";
-import { accessTokens } from "../../infrastructure/database/schema.js";
+import { accessTokens, oauthClients, users } from "../../infrastructure/database/schema.js";
 
 export async function issueAccessToken(input: {
   clientRef: string;
@@ -20,4 +20,23 @@ export async function issueAccessToken(input: {
     expiresAt: sql`now() + make_interval(secs => ${env.ACCESS_TOKEN_TTL_SECONDS})`,
   });
   return { token, expiresIn: env.ACCESS_TOKEN_TTL_SECONDS };
+}
+
+export async function lookupAccessToken(token: string) {
+  const [row] = await db
+    .select({ token: accessTokens, user: users, client: oauthClients })
+    .from(accessTokens)
+    .innerJoin(users, eq(users.id, accessTokens.userId))
+    .innerJoin(oauthClients, eq(oauthClients.id, accessTokens.clientRef))
+    .where(
+      and(
+        eq(accessTokens.tokenHash, sha256Hex(token)),
+        isNull(accessTokens.revokedAt),
+        gt(accessTokens.expiresAt, sql`now()`),
+        eq(users.status, "active"),
+        eq(oauthClients.status, "active"),
+      ),
+    )
+    .limit(1);
+  return row ?? null;
 }
