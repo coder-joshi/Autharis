@@ -2,6 +2,7 @@ import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { closeDatabase } from "./infrastructure/database/db.js";
 import { loadSigningKeys } from "./infrastructure/cryptography/signing-keys.js";
+import { logger } from "./infrastructure/logging/logger.js";
 
 const app = createApp();
 
@@ -9,11 +10,16 @@ await loadSigningKeys();
 
 const server = app.listen(env.PORT, (err) => {
   if (err) {
-    console.error("Failed to start server", err);
+    logger.error({ err }, "Failed to start server");
     void closeDatabase().finally(() => process.exit(1));
     return;
   }
-  console.log(`Autharis listening on port ${env.PORT}`);
+  const address = server.address();
+  if (address && typeof address === "object") {
+    logger.info({ port: address.port }, `Autharis listening on port ${address.port}`);
+  } else {
+    logger.info("Autharis listening");
+  }
 });
 
 let shuttingDown = false;
@@ -21,7 +27,7 @@ let shuttingDown = false;
 function shutdown(signal: string) {
   if (shuttingDown) return;
   shuttingDown = true;
-  console.log(`${signal} received, shutting down`);
+  logger.info({ signal }, `${signal} received, shutting down`);
 
   const force = setTimeout(() => process.exit(1), 10_000);
   force.unref();

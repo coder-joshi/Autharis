@@ -603,6 +603,26 @@ A compromised host, operating system, database administrator account, or deploym
 
 These assumptions must be revisited as deployment options evolve.
 
+### Known limitations
+
+- No multi-factor authentication. Add TOTP or WebAuthn before production use.
+- No password breach check (for example the Have I Been Pwned range API).
+- One-instance rate limiting until a shared store is added.
+- Opaque access tokens require introspection for any separate resource server (not implemented).
+- No front-channel or back-channel logout; clients are not told when a user signs out.
+- The email provider is a placeholder until you configure one.
+
+### Application isolation
+
+Autharis has no multi-tenancy yet. Existing isolation properties (covered by tests):
+
+- Authorization codes, access tokens, and refresh tokens are bound to one client and rejected for any other.
+- `/revoke` ignores tokens that belong to another client.
+- Consent is scoped per user and client.
+- A user can revoke only their own sessions.
+
+If organizations are added later, give every tenant-owned table an `organization_id`, filter by it in every repository function, and add negative tests for cross-tenant reads and writes before shipping.
+
 ## 12. Incident Response Considerations
 
 Autharis should eventually document procedures for responding to:

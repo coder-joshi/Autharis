@@ -1,4 +1,5 @@
 import type { ErrorRequestHandler } from "express";
+import { logger } from "../infrastructure/logging/logger.js";
 
 export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   const status = typeof err?.status === "number" ? err.status : 500;
@@ -6,7 +7,7 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     res.status(status).json({ error: "invalid_request" });
     return;
   }
-  console.error("Request failed", err);
+  logger.error({ err }, "Request failed");
 
   res.status(500).json({
     error: "server_error",
