@@ -23,8 +23,12 @@ export function verifyCsrf(req: Request, res: Response, next: NextFunction): voi
   const cookie: unknown = req.cookies?.[csrfCookieName];
   const submitted: unknown =
     (req.body ?? {})._csrf ?? req.get("x-csrf-token") ?? req.get("x-csrf token");
+  const originAllowed =
+    !origin ||
+    origin === issuerOrigin ||
+    (origin === "null" && req.get("sec-fetch-site") === "same-origin");
   const ok =
-    (!origin || origin === issuerOrigin) &&
+    originAllowed &&
     typeof cookie === "string" &&
     typeof submitted === "string" &&
     safeEqual(cookie, submitted);

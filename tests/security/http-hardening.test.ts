@@ -159,3 +159,56 @@ describe("generic 4xx error handling", () => {
     expect(resRegister.text).not.toMatch(/stack|URIError|apps\/server/i);
   });
 });
+
+describe("CSRF Origin check", () => {
+  it("allows Origin: null only when Sec-Fetch-Site is same-origin and CSRF token matches", async () => {
+    const app = createApp();
+    const agent = request.agent(app);
+    const csrf = await csrfFrom(agent, "/login");
+
+    const allowed = await agent
+      .post("/login")
+      .set("Origin", "null")
+      .set("Sec-Fetch-Site", "same-origin")
+      .type("form")
+      .send({ _csrf: csrf });
+    expect(allowed.status).toBe(400);
+
+    const missingCsrf = await agent
+      .post("/login")
+      .set("Origin", "null")
+      .set("Sec-Fetch-Site", "same-origin")
+      .type("form")
+      .send({});
+    expect(missingCsrf.status).toBe(403);
+  });
+
+  it("rejects Origin: null when Sec-Fetch-Site is cross-site or absent, and rejects foreign origins", async () => {
+    const app = createApp();
+    const agent = request.agent(app);
+    const csrf = await csrfFrom(agent, "/login");
+
+    const crossSite = await agent
+      .post("/login")
+      .set("Origin", "null")
+      .set("Sec-Fetch-Site", "cross-site")
+      .type("form")
+      .send({ _csrf: csrf });
+    expect(crossSite.status).toBe(403);
+
+    const noFetchSite = await agent
+      .post("/login")
+      .set("Origin", "null")
+      .type("form")
+      .send({ _csrf: csrf });
+    expect(noFetchSite.status).toBe(403);
+
+    const foreignOrigin = await agent
+      .post("/login")
+      .set("Origin", "https://evil.example")
+      .set("Sec-Fetch-Site", "same-origin")
+      .type("form")
+      .send({ _csrf: csrf });
+    expect(foreignOrigin.status).toBe(403);
+  });
+});
