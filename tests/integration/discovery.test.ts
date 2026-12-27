@@ -35,13 +35,20 @@ describe("OpenID Connect discovery", () => {
     expect(document.id_token_signing_alg_values_supported).toEqual(["RS256"]);
     expect(document.request_uri_parameter_supported).toBe(false);
     expect(document.code_challenge_methods_supported).toEqual(["S256"]);
-    expect(document.grant_types_supported).toEqual(["authorization_code"]);
-    expect(document.scopes_supported).toEqual(["openid", "profile", "email"]);
+    expect(document.grant_types_supported).toEqual(["authorization_code", "refresh_token"]);
+    expect(document.scopes_supported).toEqual(["openid", "profile", "email", "offline_access"]);
+    expect(document.revocation_endpoint).toBe(`${issuer}/revoke`);
+    expect(document.revocation_endpoint_auth_methods_supported).toEqual([
+      "client_secret_basic",
+      "client_secret_post",
+      "none",
+    ]);
+    expect(document.end_session_endpoint).toBe(`${issuer}/logout`);
 
     for (const key of Object.keys(document).filter((name) => name.endsWith("_endpoint"))) {
       const url = new URL(document[key]);
       const result =
-        key === "token_endpoint"
+        key === "token_endpoint" || key === "revocation_endpoint"
           ? await request(app).post(url.pathname).type("form").send({})
           : await request(app).get(url.pathname);
       expect(result.status).not.toBe(404);
