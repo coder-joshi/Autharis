@@ -1,4 +1,5 @@
 dist
+apps/dashboard/dist
 coverage
 drizzle
 package-lock.json
