@@ -7,7 +7,12 @@ const app = createApp();
 
 await loadSigningKeys();
 
-const server = app.listen(env.PORT, () => {
+const server = app.listen(env.PORT, (err) => {
+  if (err) {
+    console.error("Failed to start server", err);
+    void closeDatabase().finally(() => process.exit(1));
+    return;
+  }
   console.log(`Autharis listening on port ${env.PORT}`);
 });
 

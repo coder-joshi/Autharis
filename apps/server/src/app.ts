@@ -29,7 +29,7 @@ export function createApp(options: AppOptions = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", env.TRUST_PROXY);
-  app.use(helmet());
+  app.use(helmet({ referrerPolicy: { policy: "same-origin" } }));
 
   app.use("/assets", express.static(publicDir, { index: false, maxAge: "1h" }));
   app.use(express.json({ limit: "32kb" }));
