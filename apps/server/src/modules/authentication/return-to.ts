@@ -1,8 +1,9 @@
-/** Only same-origin paths that start with /authorize? are accepted.
+/** Only same-origin paths that start with /authorize? or /admin are accepted.
 Everything else is ignored. */
 export function safeReturnTo(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 4096) return null;
-  if (!value.startsWith("/authorize?")) return null;
+  const isAdminPath = value === "/admin" || value.startsWith("/admin/");
+  if (!value.startsWith("/authorize?") && !isAdminPath) return null;
   for (const ch of value) {
     if (ch.charCodeAt(0) < 32 || ch === "\\") return null;
   }

@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, count, desc, eq, ilike, isNull, lt, or } from "drizzle-orm";
 import { db, type DbOrTx } from "../../infrastructure/database/db.js";
 import { users } from "../../infrastructure/database/schema.js";
 export type UserRow = typeof users.$inferSelect;
@@ -34,5 +34,30 @@ export const userRepository = {
   },
   async setStatus(id: string, status: "active" | "disabled", tx: DbOrTx = db): Promise<void> {
     await tx.update(users).set({ status }).where(eq(users.id, id));
+  },
+  async setRole(id: string, role: "user" | "admin", tx: DbOrTx = db): Promise<void> {
+    await tx.update(users).set({ role }).where(eq(users.id, id));
+  },
+  async countActiveAdmins(tx: DbOrTx = db): Promise<number> {
+    const [row] = await tx
+      .select({ n: count() })
+      .from(users)
+      .where(and(eq(users.role, "admin"), eq(users.status, "active")));
+    return Number(row?.n ?? 0);
+  },
+  async list(
+    opts: { limit: number; before?: Date; q?: string },
+    tx: DbOrTx = db,
+  ): Promise<UserRow[]> {
+    const pattern = opts.q ? `%${opts.q.replace(/[\\%_]/g, "\\$&")}%` : undefined;
+    const search = pattern
+      ? or(ilike(users.emailNormalized, pattern), ilike(users.displayName, pattern))
+      : undefined;
+    return tx
+      .select()
+      .from(users)
+      .where(and(opts.before ? lt(users.createdAt, opts.before) : undefined, search))
+      .orderBy(desc(users.createdAt), desc(users.id))
+      .limit(opts.limit);
   },
 };

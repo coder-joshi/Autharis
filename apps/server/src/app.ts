@@ -19,6 +19,7 @@ import { createOidcRouter } from "./modules/oidc/oidc.routes.js";
 import { createUserInfoRouter } from "./modules/oidc/userinfo.routes.js";
 import { createRevokeRouter } from "./modules/tokens/revoke.routes.js";
 import { createLogoutRouter } from "./modules/oidc/logout.routes.js";
+import { createAdminRouter } from "./modules/admin/admin.routes.js";
 
 export interface AppOptions {
   limits?: Partial<LimitConfig>;
@@ -45,6 +46,7 @@ export function createApp(options: AppOptions = {}) {
   app.use(createLogoutRouter());
   app.use(createOidcRouter());
   app.use(createUserInfoRouter(limiters));
+  app.use(createAdminRouter(limiters));
   app.use(notFoundHandler);
   app.use(errorHandler);
   return app;

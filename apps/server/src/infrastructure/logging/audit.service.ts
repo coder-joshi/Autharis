@@ -1,7 +1,9 @@
+import { desc, and, eq, lt } from "drizzle-orm";
 import type { Request } from "express";
 import { env } from "../../config/env.js";
 import { db } from "../database/db.js";
 import { auditEvents } from "../database/schema.js";
+export type AuditEventRow = typeof auditEvents.$inferSelect;
 export interface AuditContext {
   ip?: string;
   userAgent?: string;
@@ -38,4 +40,22 @@ export async function audit(
     // Auditing is best effort: a logging failure must not take down sign-in.
     console.error("audit write failed", eventType, (err as Error).message);
   }
+}
+
+export async function listAuditEvents(opts: {
+  limit: number;
+  before?: Date;
+  eventType?: string;
+}): Promise<AuditEventRow[]> {
+  return db
+    .select()
+    .from(auditEvents)
+    .where(
+      and(
+        opts.before ? lt(auditEvents.createdAt, opts.before) : undefined,
+        opts.eventType ? eq(auditEvents.eventType, opts.eventType) : undefined,
+      ),
+    )
+    .orderBy(desc(auditEvents.createdAt), desc(auditEvents.id))
+    .limit(opts.limit);
 }

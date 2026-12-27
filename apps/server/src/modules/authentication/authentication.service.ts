@@ -59,6 +59,9 @@ async function consumeEmailToken(token: string, purpose: Purpose): Promise<strin
 }
 const link = (path: string, token: string) =>
   `${env.AUTHARIS_ISSUER}${path}?token=${encodeURIComponent(token)}`;
+export async function issuePasswordSetupLink(userId: string): Promise<string> {
+  return link("/reset-password", await createEmailToken(userId, "reset_password"));
+}
 /** Same observable outcome whether or not the email already exists. */
 export async function registerUser(
   input: { email: string; password: string; displayName?: string },

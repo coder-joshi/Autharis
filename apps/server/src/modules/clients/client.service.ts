@@ -55,6 +55,71 @@ export const clientService = {
     ]);
     return { ...client, redirectUris, postLogoutRedirectUris };
   },
+  async findByIdWithUris(clientRef: string): Promise<ClientWithUris | null> {
+    const client = await clientRepository.findById(clientRef);
+    if (!client) return null;
+    const [redirectUris, postLogoutRedirectUris] = await Promise.all([
+      clientRepository.listUris(client.id, "redirect"),
+      clientRepository.listUris(client.id, "post_logout"),
+    ]);
+    return { ...client, redirectUris, postLogoutRedirectUris };
+  },
+  list: (limit: number, before?: Date): Promise<ClientRow[]> =>
+    clientRepository.list(limit, before),
+  async update(clientRef: string, patch: Record<string, unknown>): Promise<ClientWithUris | null> {
+    const current = await clientRepository.findById(clientRef);
+    if (!current) return null;
+    const [redirectUris, postLogoutRedirectUris] = await Promise.all([
+      clientRepository.listUris(clientRef, "redirect"),
+      clientRepository.listUris(clientRef, "post_logout"),
+    ]);
+    const { type: _ignored, tokenEndpointAuthMethod: _m, ...allowed } = patch;
+    // type is immutable
+    const merged = clientInputSchema.parse({
+      name: current.name,
+      type: current.type,
+      tokenEndpointAuthMethod: current.tokenEndpointAuthMethod,
+      redirectUris,
+      postLogoutRedirectUris,
+      grantTypes: current.grantTypes,
+      allowedScopes: current.allowedScopes,
+      requirePkce: current.requirePkce,
+      requireConsent: current.requireConsent,
+      ...allowed,
+    });
+    const nextRedirectUris = [...new Set(merged.redirectUris)];
+    const nextPostLogoutUris = [...new Set(merged.postLogoutRedirectUris)];
+    const updated = await db.transaction(async (tx) => {
+      const row = await clientRepository.updateClient(
+        clientRef,
+        {
+          name: merged.name,
+          grantTypes: merged.grantTypes,
+          allowedScopes: merged.allowedScopes,
+          requirePkce: current.type === "public" ? true : merged.requirePkce,
+          requireConsent: merged.requireConsent,
+        },
+        tx,
+      );
+      const rows = [
+        ...nextRedirectUris.map((uri) => ({ kind: "redirect" as const, uri })),
+        ...nextPostLogoutUris.map((uri) => ({ kind: "post_logout" as const, uri })),
+      ].map((u) => ({
+        clientRef,
+        kind: u.kind,
+        uri: u.uri,
+        origin: new URL(u.uri).origin,
+      }));
+      await clientRepository.replaceUris(clientRef, rows, tx);
+      return row;
+    });
+    if (!updated) return null;
+    return {
+      ...updated,
+      redirectUris: nextRedirectUris,
+      postLogoutRedirectUris: nextPostLogoutUris,
+    };
+  },
   /** Exact string comparison. No normalization, no prefix match, no
 wildcard. */
   isRegisteredRedirectUri(client: ClientWithUris, uri: string): boolean {
