@@ -17,6 +17,8 @@ import { createAuthorizeRouter } from "./modules/oauth/authorization.controller.
 import { createTokenRouter } from "./modules/oauth/token.controller.js";
 import { createOidcRouter } from "./modules/oidc/oidc.routes.js";
 import { createUserInfoRouter } from "./modules/oidc/userinfo.routes.js";
+import { createRevokeRouter } from "./modules/tokens/revoke.routes.js";
+import { createLogoutRouter } from "./modules/oidc/logout.routes.js";
 
 export interface AppOptions {
   limits?: Partial<LimitConfig>;
@@ -39,6 +41,8 @@ export function createApp(options: AppOptions = {}) {
   app.use(createAuthorizeRouter());
   app.use(createSessionRouter(limiters));
   app.use(createTokenRouter(limiters));
+  app.use(createRevokeRouter(limiters));
+  app.use(createLogoutRouter());
   app.use(createOidcRouter());
   app.use(createUserInfoRouter(limiters));
   app.use(notFoundHandler);

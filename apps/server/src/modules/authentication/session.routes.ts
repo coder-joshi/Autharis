@@ -9,7 +9,7 @@ import {
 import { audit, requestContext } from "../../infrastructure/logging/audit.service.js";
 import type { Limiters } from "../../infrastructure/rate-limiting/rate-limit.middleware.js";
 import { issueCsrfToken, verifyCsrf } from "../../middleware/csrf.js";
-import { clearSessionCookie, setSessionCookie } from "../sessions/session.cookies.js";
+import { setSessionCookie } from "../sessions/session.cookies.js";
 import { requireSession } from "../sessions/session.middleware.js";
 import { sessionService } from "../sessions/session.service.js";
 import {
@@ -108,19 +108,6 @@ export function createSessionRouter(limiters: Limiters): Router {
       }
       throw err;
     }
-  });
-  // Local sign-out. Step 16 extends /logout with OIDC RP-Initiated Logout.
-  r.post("/logout", verifyCsrf, async (req, res) => {
-    if (req.auth) {
-      await sessionService.revoke(req.auth.session.id);
-      await audit(
-        "logout",
-        { ...requestContext(req), actorUserId: req.auth.user.id },
-        { subjectType: "session", subjectId: req.auth.session.id },
-      );
-    }
-    clearSessionCookie(res);
-    res.redirect(303, "/login");
   });
   r.get("/account", requireSession, async (req, res) => {
     const auth = req.auth!;
