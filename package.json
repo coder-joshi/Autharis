@@ -21,6 +21,7 @@
     "db:migrate": "drizzle-kit migrate",
     "db:check": "drizzle-kit check",
     "db:studio": "drizzle-kit studio",
+    "db:cleanup": "tsx apps/server/src/infrastructure/database/cleanup.ts",
     "validate": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run db:check && npm run build"
   },
   "repository": {

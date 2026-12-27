@@ -1,8 +1,11 @@
+import { randomUUID } from "node:crypto";
 import { Router } from "express";
+import { requestContext } from "../../infrastructure/logging/audit.service.js";
 import type { Limiters } from "../../infrastructure/rate-limiting/rate-limit.middleware.js";
 import { registeredOriginCors } from "../../middleware/cors-registered-origins.js";
 import { userService } from "../identity/user.service.js";
 import { issueAccessToken } from "../tokens/access-token.service.js";
+import { issueRefreshToken, rotateRefreshToken } from "../tokens/refresh-token.service.js";
 import { redeemAuthorizationCode } from "./authorization-code.service.js";
 import { authenticateClient, formValue } from "./client-auth.js";
 import { OAuthError, oauthErrorHandler } from "./oauth.errors.js";
@@ -42,19 +45,34 @@ export function createTokenRouter(limiters: Limiters): Router {
       if (!user || user.status !== "active") {
         throw new OAuthError("invalid_grant", "the grant is no longer valid");
       }
+      const scopes = row.scope.split(" ");
+      const wantsRefresh =
+        scopes.includes("offline_access") && client.grantTypes.includes("refresh_token");
+      const familyId = wantsRefresh ? randomUUID() : undefined;
       const access = await issueAccessToken({
         clientRef: client.id,
         userId: user.id,
         scope: row.scope,
         authCodeId: row.id,
+        refreshFamilyId: familyId,
       });
+      const refreshToken = familyId
+        ? await issueRefreshToken({
+            clientRef: client.id,
+            userId: user.id,
+            scope: row.scope,
+            authTime: row.authTime,
+            familyId,
+            authCodeId: row.id,
+          })
+        : undefined;
       const idToken = await signIdToken({
         clientId: client.clientId,
         sub: user.id,
         authTime: row.authTime,
         nonce: row.nonce,
         accessToken: access.token,
-        claims: claimsForScopes(user, row.scope.split(" ")),
+        claims: claimsForScopes(user, scopes),
       });
       res.json({
         access_token: access.token,
@@ -62,13 +80,40 @@ export function createTokenRouter(limiters: Limiters): Router {
         expires_in: access.expiresIn,
         scope: row.scope,
         id_token: idToken,
+        ...(refreshToken ? { refresh_token: refreshToken } : {}),
+      });
+      return;
+    }
+    if (grantType === "refresh_token") {
+      if (!client.grantTypes.includes("refresh_token")) {
+        throw new OAuthError("unauthorized_client", "grant type not allowed for this client");
+      }
+      const presented = formValue(body, "refresh_token");
+      if (!presented) throw new OAuthError("invalid_request", "refresh_token is required");
+      const out = await rotateRefreshToken(
+        { token: presented, client, requestedScope: formValue(body, "scope") },
+        requestContext(req),
+      );
+      const idToken = out.scope.split(" ").includes("openid")
+        ? await signIdToken({
+            clientId: client.clientId,
+            sub: out.user.id,
+            authTime: out.authTime, // original auth_time, no nonce (OIDC Core 12.2)
+            accessToken: out.access.token,
+            claims: claimsForScopes(out.user, out.scope.split(" ")),
+          })
+        : undefined;
+      res.json({
+        access_token: out.access.token,
+        token_type: "Bearer",
+        expires_in: out.access.expiresIn,
+        scope: out.scope,
+        refresh_token: out.refreshToken,
+        ...(idToken ? { id_token: idToken } : {}),
       });
       return;
     }
     if (grantType === undefined) throw new OAuthError("invalid_request", "grant_type is required");
-    if (grantType === "refresh_token" && !client.grantTypes.includes("refresh_token")) {
-      throw new OAuthError("unauthorized_client", "grant type not allowed for this client");
-    }
     throw new OAuthError("unsupported_grant_type", "unsupported grant_type");
   });
 
