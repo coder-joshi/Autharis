@@ -33,7 +33,7 @@ export async function resolveLogoutRequest(raw: Record<string, unknown>): Promis
   const uri = one(raw, "post_logout_redirect_uri");
   const state = one(raw, "state");
 
-  if ([hint, clientIdParam, uri, state].includes(null)) {
+  if (hint === null || clientIdParam === null || uri === null || state === null) {
     return { ok: false, message: "Malformed logout request." };
   }
 
