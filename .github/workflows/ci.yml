@@ -41,6 +41,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
+      - run: npm ci --prefix apps/dashboard
+      - run: npm run dashboard:build
   audit:
     runs-on: ubuntu-latest
     steps:
