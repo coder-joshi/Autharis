@@ -1,6 +1,6 @@
 {
   "name": "autharis",
-  "version": "1.0.0",
+  "version": "0.1.0",
   "description": "A self-hostable identity and authentication platform that gives developers control over how their applications manage users, logins, and identity.",
   "main": "index.js",
   "directories": {

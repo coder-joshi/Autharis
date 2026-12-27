@@ -6,7 +6,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-Pre-release preparation. No release has been tagged or published yet.
+## [0.1.0] - 2026-12-27
+
+Initial pre-release. Below `1.0.0`, minor versions (`0.x.0`) may include breaking changes (see [docs/compatibility.md](docs/compatibility.md)).
 
 ### Added
 
