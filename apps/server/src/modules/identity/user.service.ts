@@ -62,6 +62,15 @@ export const userService = {
   async enable(id: string, tx: DbOrTx = db): Promise<void> {
     await userRepository.setStatus(id, "active", tx);
   },
+
+  async setRole(id: string, role: "user" | "admin", tx: DbOrTx = db): Promise<void> {
+    await userRepository.setRole(id, role, tx);
+  },
+
+  countActiveAdmins: (tx: DbOrTx = db): Promise<number> => userRepository.countActiveAdmins(tx),
+
+  list: (opts: { limit: number; before?: Date; q?: string }): Promise<UserRow[]> =>
+    userRepository.list(opts),
 };
 /** The only shape of a user that may leave the service layer toward HTTP. */
 export function toSafeUser(user: UserRow) {

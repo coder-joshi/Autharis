@@ -19,6 +19,7 @@ import { createOidcRouter } from "./modules/oidc/oidc.routes.js";
 import { createUserInfoRouter } from "./modules/oidc/userinfo.routes.js";
 import { createRevokeRouter } from "./modules/tokens/revoke.routes.js";
 import { createLogoutRouter } from "./modules/oidc/logout.routes.js";
+import { createAdminRouter } from "./modules/admin/admin.routes.js";
 
 export interface AppOptions {
   limits?: Partial<LimitConfig>;
@@ -28,7 +29,7 @@ export function createApp(options: AppOptions = {}) {
   const app = express();
   app.disable("x-powered-by");
   app.set("trust proxy", env.TRUST_PROXY);
-  app.use(helmet());
+  app.use(helmet({ referrerPolicy: { policy: "same-origin" } }));
 
   app.use("/assets", express.static(publicDir, { index: false, maxAge: "1h" }));
   app.use(express.json({ limit: "32kb" }));
@@ -45,6 +46,7 @@ export function createApp(options: AppOptions = {}) {
   app.use(createLogoutRouter());
   app.use(createOidcRouter());
   app.use(createUserInfoRouter(limiters));
+  app.use(createAdminRouter(limiters));
   app.use(notFoundHandler);
   app.use(errorHandler);
   return app;

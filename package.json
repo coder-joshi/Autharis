@@ -22,6 +22,7 @@
     "db:check": "drizzle-kit check",
     "db:studio": "drizzle-kit studio",
     "db:cleanup": "tsx apps/server/src/infrastructure/database/cleanup.ts",
+    "admin:create": "tsx apps/server/src/cli/create-admin.ts",
     "validate": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run db:check && npm run build"
   },
   "repository": {

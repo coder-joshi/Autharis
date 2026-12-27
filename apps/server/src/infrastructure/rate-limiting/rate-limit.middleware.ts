@@ -9,6 +9,8 @@ export interface LimitConfig {
   resetIp: number;
   resetEmail: number;
   tokenIp: number;
+  adminIp: number;
+  adminWrite: number;
 }
 export const defaultLimits: LimitConfig = {
   loginIp: 20, // per 15 minutes
@@ -17,6 +19,8 @@ export const defaultLimits: LimitConfig = {
   resetIp: 5, // per hour
   resetEmail: 3, // per hour
   tokenIp: 120, // per minute
+  adminIp: 300, // per minute
+  adminWrite: 60, // per 10 minutes
 };
 const htmlHandler = (_req: Request, res: Response) =>
   renderPage(res, {
@@ -63,6 +67,13 @@ export function createLimiters(overrides: Partial<LimitConfig> = {}) {
       handler: htmlHandler,
     }),
     tokenIp: rateLimit({ ...common, windowMs: MIN, limit: c.tokenIp, handler: jsonHandler }),
+    adminIp: rateLimit({ ...common, windowMs: MIN, limit: c.adminIp, handler: jsonHandler }),
+    adminWrite: rateLimit({
+      ...common,
+      windowMs: 10 * MIN,
+      limit: c.adminWrite,
+      handler: jsonHandler,
+    }),
   };
 }
 export type Limiters = ReturnType<typeof createLimiters>;
