@@ -1,5 +1,6 @@
 /* global URL, console, process */
 import express from "express";
+import { rateLimit } from "express-rate-limit";
 import session from "express-session";
 import * as client from "openid-client";
 
@@ -24,12 +25,23 @@ const config = await client.discovery(issuer, process.env.CLIENT_ID, undefined, 
 });
 
 const app = express();
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 100,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+});
+app.use(limiter);
 app.use(
   session({
     secret: process.env.SESSION_SECRET,
     resave: false,
     saveUninitialized: false,
-    cookie: { httpOnly: true, sameSite: "lax" },
+    cookie: {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: new URL(base).protocol === "https:",
+    },
   }),
 );
 
