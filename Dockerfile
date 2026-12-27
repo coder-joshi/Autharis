@@ -13,7 +13,11 @@ FROM node:24-alpine AS runtime
 ENV NODE_ENV=production \
     DASHBOARD_DIR=/app/dashboard/dist
 WORKDIR /app
-RUN addgroup -S -g 10001 autharis && adduser -S -u 10001 -G autharis autharis
+RUN apk upgrade --no-cache \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+            /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+  && addgroup -S -g 10001 autharis \
+  && adduser -S -u 10001 -G autharis autharis
 COPY --from=build --chown=autharis:autharis /app/node_modules ./node_modules
 COPY --from=build --chown=autharis:autharis /app/dist ./dist
 COPY --from=build --chown=autharis:autharis /app/apps/server/public ./public
