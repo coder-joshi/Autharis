@@ -115,12 +115,9 @@ $C run --rm autharis node dist/cli/create-admin.js you@example.com
 
 See [docs/deployment.md](docs/deployment.md) for full reverse proxy, signing key, backup, and cleanup instructions.
 
-## Example Applications
+## Example Application
 
-Runnable zero-dependency examples (Node.js 22+):
-
-- [examples/confidential-client/](examples/confidential-client/README.md) — Server-side confidential client using Authorization Code + PKCE (`S256`) and `client_secret_basic`, ID token verification via `/jwks`, `/userinfo`, and `/revoke`.
-- [examples/public-spa/](examples/public-spa/README.md) — Browser SPA public client using Web Crypto PKCE (`S256`), `token_endpoint_auth_method: "none"`, `/userinfo`, and `/revoke`.
+- [examples/express-client/](examples/express-client/README.md) — Server-side public client using `express`, `express-session`, and `openid-client` (PKCE `S256`, no custom token validation).
 
 ## Known Limitations
 
