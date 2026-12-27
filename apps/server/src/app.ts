@@ -1,3 +1,4 @@
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import cookieParser from "cookie-parser";
 import express from "express";
@@ -47,6 +48,10 @@ export function createApp(options: AppOptions = {}) {
   app.use(createOidcRouter());
   app.use(createUserInfoRouter(limiters));
   app.use(createAdminRouter(limiters));
+  const dashboardDir = fileURLToPath(new URL("../../dashboard/dist", import.meta.url));
+  app.use("/admin", express.static(dashboardDir, { index: false, redirect: false }));
+  app.get("/admin/*splat", (_req, res) => res.sendFile(path.join(dashboardDir, "index.html")));
+  app.get("/admin", (_req, res) => res.sendFile(path.join(dashboardDir, "index.html")));
   app.use(notFoundHandler);
   app.use(errorHandler);
   return app;

@@ -39,6 +39,8 @@ jobs:
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm ci --prefix apps/dashboard
+      - run: npm run dashboard:build
       - run: npm test
       - run: npm run build
   audit:
