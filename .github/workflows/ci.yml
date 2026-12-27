@@ -39,10 +39,10 @@ jobs:
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
       - run: npm ci --prefix apps/dashboard
       - run: npm run dashboard:build
+      - run: npm test
+      - run: npm run build
   audit:
     runs-on: ubuntu-latest
     steps:
