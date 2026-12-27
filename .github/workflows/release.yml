@@ -1,0 +1,44 @@
+name: Release
+on:
+  push:
+    tags:
+      - "v*"
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: autharis
+          POSTGRES_PASSWORD: ci_password
+          POSTGRES_DB: autharis_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U autharis -d autharis_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      NODE_ENV: test
+      AUTHARIS_ISSUER: http://localhost:3000
+      TEST_DATABASE_URL: postgres://autharis:ci_password@localhost:5432/autharis_test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm ci --prefix apps/dashboard
+      - run: npm run dashboard:build
+      - run: npm test
+      - run: npm run build
+      - run: docker build -t autharis:${{ github.ref_name }} .
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release create "${{ github.ref_name }}" --generate-notes --draft
