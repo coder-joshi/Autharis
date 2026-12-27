@@ -1,8 +1,11 @@
 import { createApp } from "./app.js";
 import { env } from "./config/env.js";
 import { closeDatabase } from "./infrastructure/database/db.js";
+import { loadSigningKeys } from "./infrastructure/cryptography/signing-keys.js";
 
 const app = createApp();
+
+await loadSigningKeys();
 
 const server = app.listen(env.PORT, () => {
   console.log(`Autharis listening on port ${env.PORT}`);

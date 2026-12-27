@@ -6,6 +6,8 @@ import { issueAccessToken } from "../tokens/access-token.service.js";
 import { redeemAuthorizationCode } from "./authorization-code.service.js";
 import { authenticateClient, formValue } from "./client-auth.js";
 import { OAuthError, oauthErrorHandler } from "./oauth.errors.js";
+import { claimsForScopes } from "../oidc/claims.service.js";
+import { signIdToken } from "../oidc/id-token.service.js";
 
 export function createTokenRouter(limiters: Limiters): Router {
   const router = Router();
@@ -46,11 +48,20 @@ export function createTokenRouter(limiters: Limiters): Router {
         scope: row.scope,
         authCodeId: row.id,
       });
+      const idToken = await signIdToken({
+        clientId: client.clientId,
+        sub: user.id,
+        authTime: row.authTime,
+        nonce: row.nonce,
+        accessToken: access.token,
+        claims: claimsForScopes(user, row.scope.split(" ")),
+      });
       res.json({
         access_token: access.token,
         token_type: "Bearer",
         expires_in: access.expiresIn,
         scope: row.scope,
+        id_token: idToken,
       });
       return;
     }

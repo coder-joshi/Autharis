@@ -1,6 +1,7 @@
 import request from "supertest";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../../apps/server/src/app.js";
+import { calculateJwkThumbprint } from "jose";
 
 const issuer = process.env.AUTHARIS_ISSUER!;
 
@@ -47,6 +48,17 @@ describe("OpenID Connect discovery", () => {
     }
     const jwks = await request(app).get(new URL(document.jwks_uri).pathname);
     expect(jwks.status).toBe(200);
-    expect(jwks.body).toEqual({ keys: [] });
+    expect(jwks.body.keys).toHaveLength(1);
+    expect(jwks.headers["access-control-allow-origin"]).toBe("*");
+    expect(jwks.headers["cache-control"]).toContain("max-age=300");
+    for (const key of jwks.body.keys) {
+      expect(Object.keys(key).sort()).toEqual(["alg", "e", "kid", "kty", "n", "use"]);
+      expect(key.kty).toBe("RSA");
+      expect(key.alg).toBe("RS256");
+      expect(key.kid).toBe(
+        await calculateJwkThumbprint({ kty: key.kty, n: key.n, e: key.e }, "sha256"),
+      );
+    }
+    expect(JSON.stringify(jwks.body)).not.toMatch(/PRIVATE|BEGIN|"d"/);
   });
 });
