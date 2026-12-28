@@ -18,14 +18,25 @@ import {
 import { safeReturnTo } from "./return-to.js";
 import { describeRequest, type LoginRequestDescription } from "./session.routes.js";
 
-const notice = (res: Response, title: string, message: string, status = 200) =>
+const notice = (
+  res: Response,
+  title: string,
+  message: string,
+  status = 200,
+  action?: { href: string; label: string },
+) =>
   renderPage(res, {
     status,
     title,
-    body: `<h1>${escapeHtml(title)}</h1><p>${escapeHtml(message)}</p>`,
+    body:
+      `<h1>${escapeHtml(title)}</h1><p class="subtitle">${escapeHtml(message)}</p>` +
+      (action
+        ? `<p class="notice-action"><a class="btn" href="${escapeHtml(action.href)}">${escapeHtml(action.label)}</a></p>`
+        : ""),
   });
 
-const errorLine = (msg?: string) => (msg ? `<p class="error">${escapeHtml(msg)}</p>` : "");
+const errorLine = (msg?: string) =>
+  msg ? `<p class="error" role="alert">${escapeHtml(msg)}</p>` : "";
 
 function registerForm(
   req: Request,
@@ -39,15 +50,20 @@ function registerForm(
     : "";
   const loginHref = returnTo ? `/login?return_to=${encodeURIComponent(returnTo)}` : "/login";
   const intro = description
-    ? `<p class="muted">Create an account to continue to ${escapeHtml(description.name)}</p>`
+    ? `<p class="subtitle">Create an account to continue to ${escapeHtml(description.name)}</p>`
     : "";
   return (
     `<h1>Create account</h1>${intro}${errorLine(error)}` +
     `<form method="post" action="/register">${csrfField(issueCsrfToken(req, res))}${hidden}` +
-    `<label for="email">Email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email">` +
-    `<label for="displayName">Name (optional)</label><input id="displayName" name="displayName" maxlength="100" autocomplete="name">` +
-    `<label for="password">Password (12 to 128 characters)</label><input id="password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password">` +
-    `<button type="submit">Create account</button></form><p class="muted"><a href="${escapeHtml(loginHref)}">Sign in</a></p>`
+    `<div class="field"><label for="displayName">Name (optional)</label>` +
+    `<input id="displayName" name="displayName" maxlength="100" autocomplete="name"></div>` +
+    `<div class="field"><label for="email">Email</label>` +
+    `<input id="email" name="email" type="email" required maxlength="254" autocomplete="email"></div>` +
+    `<div class="field"><label for="password">Password</label>` +
+    `<input id="password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="password-hint">` +
+    `<p id="password-hint" class="hint">12 to 128 characters. Use a long password you don't use elsewhere.</p></div>` +
+    `<button type="submit">Create account</button></form>` +
+    `<p class="auth-footer">Already have an account? <a href="${escapeHtml(loginHref)}">Sign in</a></p>`
   );
 }
 
@@ -96,17 +112,24 @@ export function createAuthenticationRouter(limiters: Limiters): Router {
       });
     }
     await registerUser(parsed.data, requestContext(req), returnTo);
-    notice(res, "Check your email", "If the address can be used, we sent instructions to it.");
+    notice(res, "Check your email", "If the address can be used, we sent instructions to it.", 200, {
+      href: "/login",
+      label: "Back to sign in",
+    });
   });
 
   r.get("/verify-email", limiters.sessionIp, async (req, res) => {
     const parsed = tokenSchema.safeParse(req.query);
-    if (!parsed.success) return notice(res, "Invalid link", "This link is not valid.", 400);
+    if (!parsed.success)
+      return notice(res, "Invalid link", "This link is not valid.", 400, {
+        href: "/login",
+        label: "Back to sign in",
+      });
     const returnTo = safeReturnTo(req.query.return_to);
     const description = await describeRequest(returnTo);
     const intro = description
-      ? `<p class="muted">Confirm your email to continue to ${escapeHtml(description.name)}.</p>`
-      : "";
+      ? `<p class="subtitle">Confirm your email to continue to ${escapeHtml(description.name)}.</p>`
+      : `<p class="subtitle">Confirm your email address to activate your account.</p>`;
     const extra = returnTo
       ? `<input type="hidden" name="return_to" value="${escapeHtml(returnTo)}">`
       : "";
@@ -120,13 +143,19 @@ export function createAuthenticationRouter(limiters: Limiters): Router {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const parsed = tokenSchema.safeParse(body);
     const ok = parsed.success && (await verifyEmail(parsed.data.token, requestContext(req)));
-    if (!ok) return notice(res, "Link expired", "This link is invalid or has expired.", 400);
+    if (!ok)
+      return notice(res, "Link expired", "This link is invalid or has expired.", 400, {
+        href: "/login",
+        label: "Back to sign in",
+      });
     const returnTo = safeReturnTo(body.return_to);
     if (!returnTo) {
       return notice(
         res,
         "Email confirmed",
         "Your email address is confirmed. You can now sign in.",
+        200,
+        { href: "/login", label: "Back to sign in" },
       );
     }
     const description = await describeRequest(returnTo);
@@ -137,8 +166,8 @@ export function createAuthenticationRouter(limiters: Limiters): Router {
     renderPage(res, {
       title: "Email confirmed",
       body:
-        `<h1>Email confirmed</h1><p>${escapeHtml(message)}</p>` +
-        `<p><a href="${escapeHtml(loginHref)}">Continue to sign in</a></p>`,
+        `<h1>Email confirmed</h1><p class="subtitle">${escapeHtml(message)}</p>` +
+        `<p class="notice-action"><a class="btn" href="${escapeHtml(loginHref)}">Continue to sign in</a></p>`,
     });
   });
 
@@ -146,9 +175,13 @@ export function createAuthenticationRouter(limiters: Limiters): Router {
     renderPage(res, {
       title: "Reset password",
       body:
-        `<h1>Reset password</h1><form method="post" action="/forgot-password">${csrfField(issueCsrfToken(req, res))}` +
-        `<label for="email">Email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email">` +
-        `<button type="submit">Send reset link</button></form>`,
+        `<h1>Reset password</h1>` +
+        `<p class="subtitle">Enter your email address and we will send you a reset link.</p>` +
+        `<form method="post" action="/forgot-password">${csrfField(issueCsrfToken(req, res))}` +
+        `<div class="field"><label for="email">Email</label>` +
+        `<input id="email" name="email" type="email" required maxlength="254" autocomplete="email"></div>` +
+        `<button type="submit">Send reset link</button></form>` +
+        `<p class="auth-footer"><a href="/login">Back to sign in</a></p>`,
     }),
   );
 
@@ -165,14 +198,23 @@ export function createAuthenticationRouter(limiters: Limiters): Router {
         res,
         "Check your email",
         "If an account exists for that address, we sent a reset link.",
+        200,
+        { href: "/login", label: "Back to sign in" },
       );
     },
   );
 
   r.get("/reset-password", limiters.sessionIp, (req, res) => {
     const parsed = tokenSchema.safeParse(req.query);
-    if (!parsed.success) return notice(res, "Invalid link", "This link is not valid.", 400);
-    const field = `<label for="password">New password (12 to 128 characters)</label><input id="password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password">`;
+    if (!parsed.success)
+      return notice(res, "Invalid link", "This link is not valid.", 400, {
+        href: "/login",
+        label: "Back to sign in",
+      });
+    const field =
+      `<div class="field"><label for="password">New password</label>` +
+      `<input id="password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password" aria-describedby="password-hint">` +
+      `<p id="password-hint" class="hint">12 to 128 characters. Use a long password you don't use elsewhere.</p></div>`;
     renderPage(res, {
       title: "Choose a new password",
       body: `<h1>Choose a new password</h1>${tokenForm(req, res, "/reset-password", parsed.data.token, field, "Set password")}`,
@@ -182,10 +224,20 @@ export function createAuthenticationRouter(limiters: Limiters): Router {
   r.post("/reset-password", limiters.resetIp, verifyCsrf, async (req, res) => {
     const parsed = resetSchema.safeParse(req.body ?? {});
     if (!parsed.success)
-      return notice(res, "Cannot reset", "Check the password length (12 to 128).", 400);
+      return notice(res, "Cannot reset", "Check the password length (12 to 128).", 400, {
+        href: "/login",
+        label: "Back to sign in",
+      });
     const ok = await resetPassword(parsed.data.token, parsed.data.password, requestContext(req));
-    if (!ok) return notice(res, "Link expired", "This link is invalid or has expired.", 400);
-    notice(res, "Password updated", "Your password was changed. Sign in with the new password.");
+    if (!ok)
+      return notice(res, "Link expired", "This link is invalid or has expired.", 400, {
+        href: "/login",
+        label: "Back to sign in",
+      });
+    notice(res, "Password updated", "Your password was changed. Sign in with the new password.", 200, {
+      href: "/login",
+      label: "Back to sign in",
+    });
   });
 
   return r;
