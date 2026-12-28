@@ -70,7 +70,7 @@ export function createSessionRouter(limiters: Limiters): Router {
   r.get("/", (_req, res) => {
     res.redirect(303, "/account");
   });
-  r.get("/login", async (req, res) => {
+  r.get("/login", limiters.sessionIp, async (req, res) => {
     const returnTo = safeReturnTo(req.query.return_to);
     return loginPage(req, res, returnTo, await describeRequest(returnTo));
   });
@@ -114,7 +114,7 @@ export function createSessionRouter(limiters: Limiters): Router {
       throw err;
     }
   });
-  r.get("/account", requireSession, async (req, res) => {
+  r.get("/account", limiters.sessionIp, requireSession, async (req, res) => {
     const auth = req.auth!;
     const csrf = issueCsrfToken(req, res);
     const list = await sessionService.listActiveForUser(auth.user.id);
@@ -124,7 +124,7 @@ export function createSessionRouter(limiters: Limiters): Router {
         const action = current
           ? "<em>this device</em>"
           : `<form method="post"
-action="/account/sessions/${s.id}/revoke">${csrfField(csrf)}<button
+action="/account/sessions/${escapeHtml(s.id)}/revoke">${csrfField(csrf)}<button
 type="submit">Revoke</button></form>`;
         return `<li>${escapeHtml(s.userAgent ?? "Unknown device")}<br><span
 class="muted">${escapeHtml(s.ip ?? "")} · last active
@@ -142,14 +142,26 @@ sessions</button></form>` +
 type="submit">Sign out</button></form>`,
     });
   });
-  r.post("/account/sessions/:id/revoke", requireSession, verifyCsrf, async (req, res) => {
-    const id = z.string().uuid().safeParse(req.params.id);
-    if (id.success) await sessionService.revoke(id.data, req.auth!.user.id);
-    res.redirect(303, "/account");
-  });
-  r.post("/account/sessions/revoke-others", requireSession, verifyCsrf, async (req, res) => {
-    await sessionService.revokeAllForUser(req.auth!.user.id, req.auth!.session.id);
-    res.redirect(303, "/account");
-  });
+  r.post(
+    "/account/sessions/:id/revoke",
+    limiters.sessionIp,
+    requireSession,
+    verifyCsrf,
+    async (req, res) => {
+      const id = z.uuid().safeParse(req.params.id);
+      if (id.success) await sessionService.revoke(id.data, req.auth!.user.id);
+      res.redirect(303, "/account");
+    },
+  );
+  r.post(
+    "/account/sessions/revoke-others",
+    limiters.sessionIp,
+    requireSession,
+    verifyCsrf,
+    async (req, res) => {
+      await sessionService.revokeAllForUser(req.auth!.user.id, req.auth!.session.id);
+      res.redirect(303, "/account");
+    },
+  );
   return r;
 }

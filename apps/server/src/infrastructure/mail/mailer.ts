@@ -6,14 +6,20 @@ export interface Mailer {
   sendAlreadyRegistered(to: string): Promise<void>;
 }
 export class ConsoleMailer implements Mailer {
+  private log(message: string) {
+    if (env.NODE_ENV === "production") {
+      throw new Error("ConsoleMailer must not be used in production.");
+    }
+    console.log(message);
+  }
   async sendVerification(to: string, link: string) {
-    console.log(`[mail] verify ${to}: ${link}`);
+    this.log(`[mail] verify ${to}: ${link}`);
   }
   async sendPasswordReset(to: string, link: string) {
-    console.log(`[mail] reset ${to}: ${link}`);
+    this.log(`[mail] reset ${to}: ${link}`);
   }
   async sendAlreadyRegistered(to: string) {
-    console.log(`[mail] ${to} tried to register but already has an account`);
+    this.log(`[mail] ${to} tried to register but already has an account`);
   }
 }
 export class SmtpMailer implements Mailer {

@@ -68,7 +68,7 @@ function tokenForm(
 export function createAuthenticationRouter(limiters: Limiters): Router {
   const r = Router();
 
-  r.get("/register", async (req, res) => {
+  r.get("/register", limiters.sessionIp, async (req, res) => {
     const returnTo = safeReturnTo(req.query.return_to);
     const description = await describeRequest(returnTo);
     renderPage(res, {
@@ -99,7 +99,7 @@ export function createAuthenticationRouter(limiters: Limiters): Router {
     notice(res, "Check your email", "If the address can be used, we sent instructions to it.");
   });
 
-  r.get("/verify-email", async (req, res) => {
+  r.get("/verify-email", limiters.sessionIp, async (req, res) => {
     const parsed = tokenSchema.safeParse(req.query);
     if (!parsed.success) return notice(res, "Invalid link", "This link is not valid.", 400);
     const returnTo = safeReturnTo(req.query.return_to);
@@ -142,7 +142,7 @@ export function createAuthenticationRouter(limiters: Limiters): Router {
     });
   });
 
-  r.get("/forgot-password", (req, res) =>
+  r.get("/forgot-password", limiters.sessionIp, (req, res) =>
     renderPage(res, {
       title: "Reset password",
       body:
@@ -169,7 +169,7 @@ export function createAuthenticationRouter(limiters: Limiters): Router {
     },
   );
 
-  r.get("/reset-password", (req, res) => {
+  r.get("/reset-password", limiters.sessionIp, (req, res) => {
     const parsed = tokenSchema.safeParse(req.query);
     if (!parsed.success) return notice(res, "Invalid link", "This link is not valid.", 400);
     const field = `<label for="password">New password (12 to 128 characters)</label><input id="password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password">`;

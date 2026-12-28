@@ -7,6 +7,7 @@ import {
   renderPage,
 } from "../../infrastructure/http/html.js";
 import { audit, requestContext } from "../../infrastructure/logging/audit.service.js";
+import type { Limiters } from "../../infrastructure/rate-limiting/rate-limit.middleware.js";
 import { issueCsrfToken, verifyCsrf } from "../../middleware/csrf.js";
 import { safeReturnTo, stripPromptValue } from "../authentication/return-to.js";
 import { requireSession } from "../sessions/session.middleware.js";
@@ -45,9 +46,9 @@ function clientError(r: ValidatedAuthorizationRequest, error: OAuthErrorCode, de
     iss: env.AUTHARIS_ISSUER,
   });
 }
-export function createAuthorizeRouter(): Router {
+export function createAuthorizeRouter(limiters: Limiters): Router {
   const r = Router();
-  r.post("/authorize", (req, res) => {
+  r.post("/authorize", limiters.authorizeIp, (req, res) => {
     noStore(res);
     if (!req.is("application/x-www-form-urlencoded")) {
       return fatalPage(res, "Content-Type must be application/x-www-form-urlencoded.", 415);
@@ -65,7 +66,7 @@ export function createAuthorizeRouter(): Router {
     const query = params.toString();
     res.redirect(303, query ? `/authorize?${query}` : "/authorize");
   });
-  r.get("/authorize", async (req, res) => {
+  r.get("/authorize", limiters.authorizeIp, async (req, res) => {
     noStore(res);
     const outcome = await validateAuthorizationRequest(req.query as Record<string, unknown>);
     if (outcome.kind === "fatal") return fatalPage(res, outcome.message);
@@ -142,7 +143,7 @@ value="${escapeHtml(req.originalUrl)}">` +
       buildClientRedirect(q.redirectUri, { code, state: q.state, iss: env.AUTHARIS_ISSUER }),
     );
   });
-  r.post("/consent", requireSession, verifyCsrf, async (req, res) => {
+  r.post("/consent", limiters.authorizeIp, requireSession, verifyCsrf, async (req, res) => {
     noStore(res);
     const body = (req.body ?? {}) as Record<string, unknown>;
     const returnTo = safeReturnTo(body.return_to);
