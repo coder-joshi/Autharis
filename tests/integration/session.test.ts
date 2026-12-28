@@ -69,6 +69,30 @@ describe("Session integration tests", () => {
     await resetDatabase();
   });
 
+  it("GET / when logged out: 303 to /account, which 303-redirects to /login", async () => {
+    const agent = request.agent(createApp());
+
+    const rootRes = await agent.get("/");
+    expect(rootRes.status).toBe(303);
+    expect(rootRes.headers.location).toBe("/account");
+
+    const accountRes = await agent.get(rootRes.headers.location!);
+    expect(accountRes.status).toBe(303);
+    expect(accountRes.headers.location).toBe("/login");
+  });
+
+  it("GET / when logged in: 303 to /account, which returns 200 with the account page", async () => {
+    const { agent, user } = await loginHelper();
+
+    const rootRes = await agent.get("/");
+    expect(rootRes.status).toBe(303);
+    expect(rootRes.headers.location).toBe("/account");
+
+    const accountRes = await agent.get(rootRes.headers.location!);
+    expect(accountRes.status).toBe(200);
+    expect(accountRes.text).toContain(user.email);
+  });
+
   it("Successful login: 303 to /account; Set-Cookie has HttpOnly, SameSite=Lax, Path=/; one sessions row; the raw cookie value is not found anywhere in the table", async () => {
     const { user, rawCookie, token, response } = await loginHelper();
 

@@ -30,6 +30,7 @@ All `POST` routes require a valid CSRF token issued by the corresponding `GET` f
 
 | Method        | Path                              | Description                                                                      |
 | ------------- | --------------------------------- | -------------------------------------------------------------------------------- |
+| `GET`         | `/`                               | Redirects (`303`) to `/account` (logged-out users land on `/login`).             |
 | `GET`, `POST` | `/register`                       | Account registration (`email`, optional `displayName`, `password` 12–128 chars). |
 | `GET`, `POST` | `/verify-email`                   | Confirms email address from one-time link token.                                 |
 | `GET`, `POST` | `/forgot-password`                | Requests a password reset email (uniform response).                              |
