@@ -14,10 +14,12 @@ import {
   authenticate,
   EmailNotVerifiedError,
   InvalidCredentialsError,
+  registerUser,
   requestPasswordReset,
   resetPassword,
   verifyEmail,
 } from "../../apps/server/src/modules/authentication/authentication.service.js";
+import { clientService } from "../../apps/server/src/modules/clients/client.service.js";
 import { userService } from "../../apps/server/src/modules/identity/user.service.js";
 import { resetDatabase } from "../helpers/db.js";
 import { csrfFrom } from "../helpers/http.js";
@@ -373,5 +375,233 @@ describe("Authentication integration tests", () => {
     const metadataStr = JSON.stringify(lastEvent.metadata);
     expect(metadataStr).not.toContain(attemptedSecret);
     expect(metadataStr).not.toContain("password");
+  });
+
+  it("Registration return_to flow: preserves return_to from /login to /register, into email link, through /verify-email, and back to /login while naming the app", async () => {
+    const redirectUri = "https://app.example.com/callback";
+    const { client } = await clientService.register({
+      name: "Demo App",
+      type: "public",
+      redirectUris: [redirectUri],
+      requireConsent: true,
+      grantTypes: ["authorization_code"],
+      allowedScopes: ["openid", "profile"],
+    });
+    const authorizeParams = new URLSearchParams({
+      client_id: client.clientId,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: "openid profile",
+      state: "reg-state",
+      code_challenge: "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM",
+      code_challenge_method: "S256",
+    });
+    const authorizePath = `/authorize?${authorizeParams.toString()}`;
+
+    // 1. /authorize redirects signed-out user to /login?return_to=...
+    const authRes = await agent.get(authorizePath);
+    expect(authRes.status).toBe(303);
+    const loginPath = authRes.headers.location!;
+    expect(loginPath).toBe(`/login?return_to=${encodeURIComponent(authorizePath)}`);
+
+    // 2. /login preserves return_to on the "Create account" link
+    const loginPageRes = await agent.get(loginPath);
+    expect(loginPageRes.status).toBe(200);
+    const regLinkMatch = /href="([^"]*\/register[^"]*)"/.exec(loginPageRes.text);
+    expect(regLinkMatch).not.toBeNull();
+    const regPath = regLinkMatch![1]!;
+    expect(regPath).toBe(`/register?return_to=${encodeURIComponent(authorizePath)}`);
+
+    // 3. GET /register names the requesting app, keeps hidden return_to and preserves it on Sign in link
+    const regPageRes = await agent.get(regPath);
+    expect(regPageRes.status).toBe(200);
+    expect(regPageRes.text).toContain("Demo App");
+    expect(regPageRes.text).toContain('name="return_to"');
+    expect(regPageRes.text).toContain(
+      `href="/login?return_to=${encodeURIComponent(authorizePath)}"`,
+    );
+    const regCsrf = /name="_csrf" value="([^"]+)"/.exec(regPageRes.text)![1]!;
+
+    // 4. Invalid POST /register preserves return_to and app name
+    const badRegRes = await agent.post("/register").type("form").send({
+      email: "newuser@example.com",
+      password: "short",
+      return_to: authorizePath,
+      _csrf: regCsrf,
+    });
+    expect(badRegRes.status).toBe(400);
+    expect(badRegRes.text).toContain("Demo App");
+    expect(badRegRes.text).toContain('name="return_to"');
+    const regCsrf2 = /name="_csrf" value="([^"]+)"/.exec(badRegRes.text)![1]!;
+
+    // 5. Valid POST /register keeps "Check your email" wording and puts return_to in verification link
+    const email = "newuser@example.com";
+    const password = "validPassword123!";
+    const okRegRes = await agent.post("/register").type("form").send({
+      email,
+      password,
+      return_to: authorizePath,
+      _csrf: regCsrf2,
+    });
+    expect(okRegRes.status).toBe(200);
+    expect(okRegRes.text).toContain("Check your email");
+    expect(okRegRes.text).toContain("If the address can be used, we sent instructions to it.");
+
+    // Duplicate registration with return_to returns identical response
+    const dupCsrf = await csrfFrom(agent, regPath);
+    const dupRegRes = await agent.post("/register").type("form").send({
+      email,
+      password,
+      return_to: authorizePath,
+      _csrf: dupCsrf,
+    });
+    expect(dupRegRes.status).toBe(200);
+    expect(dupRegRes.text).toBe(okRegRes.text);
+
+    // Verification email link carries return_to
+    const verifyMail = mailer.sent.find((m) => m.kind === "verify")!;
+    const verifyUrl = new URL(verifyMail.link!);
+    expect(verifyUrl.pathname).toBe("/verify-email");
+    expect(verifyUrl.searchParams.get("return_to")).toBe(authorizePath);
+    const verifyToken = verifyUrl.searchParams.get("token")!;
+
+    // 6. GET /verify-email names the requesting app, keeps hidden return_to, does not consume token
+    const verifyPath = `${verifyUrl.pathname}${verifyUrl.search}`;
+    const getVerifyRes = await agent.get(verifyPath);
+    expect(getVerifyRes.status).toBe(200);
+    expect(getVerifyRes.text).toContain("Demo App");
+    expect(getVerifyRes.text).toContain('name="return_to"');
+    const verifyCsrf = /name="_csrf" value="([^"]+)"/.exec(getVerifyRes.text)![1]!;
+
+    // 7. POST /verify-email shows "Continue to sign in" linking to /login?return_to=... and names the app
+    const postVerifyRes = await agent.post("/verify-email").type("form").send({
+      token: verifyToken,
+      return_to: authorizePath,
+      _csrf: verifyCsrf,
+    });
+    expect(postVerifyRes.status).toBe(200);
+    expect(postVerifyRes.text).toContain("Email confirmed");
+    expect(postVerifyRes.text).toContain("Demo App");
+    const continueMatch = /href="([^"]+)">Continue to sign in<\/a>/.exec(postVerifyRes.text);
+    expect(continueMatch).not.toBeNull();
+    expect(continueMatch![1]).toBe(`/login?return_to=${encodeURIComponent(authorizePath)}`);
+
+    // 8. Signing in via that link redirects back to the authorization request
+    const finalLoginCsrf = await csrfFrom(agent, continueMatch![1]!);
+    const finalLoginRes = await agent.post("/login").type("form").send({
+      email,
+      password,
+      return_to: authorizePath,
+      _csrf: finalLoginCsrf,
+    });
+    expect(finalLoginRes.status).toBe(303);
+    expect(finalLoginRes.headers.location).toBe(authorizePath);
+  });
+
+  it("External and invalid return_to values are ignored at every registration and verification step", async () => {
+    const invalidValues = ["https://evil.com", "//evil.com", "/other", "/authorize?\\bad"];
+    const { client } = await clientService.register({
+      name: "Secret App",
+      type: "public",
+      redirectUris: ["https://app.example.com/cb"],
+      requireConsent: true,
+      grantTypes: ["authorization_code"],
+      allowedScopes: ["openid"],
+    });
+
+    for (let i = 0; i < invalidValues.length; i++) {
+      const bad = invalidValues[i]!;
+      const email = `safe${i}@example.com`;
+      const password = "validPassword123!";
+
+      // /login drops invalid return_to from register link
+      const loginRes = await agent.get(`/login?return_to=${encodeURIComponent(bad)}`);
+      expect(loginRes.text).toContain('href="/register"');
+
+      // GET /register ignores invalid return_to
+      const regGet = await agent.get(`/register?return_to=${encodeURIComponent(bad)}`);
+      expect(regGet.status).toBe(200);
+      expect(regGet.text).not.toContain('name="return_to"');
+      expect(regGet.text).toContain('href="/login"');
+
+      // POST /register drops invalid return_to from verification link
+      const regCsrf = /name="_csrf" value="([^"]+)"/.exec(regGet.text)![1]!;
+      const regPost = await agent.post("/register").type("form").send({
+        email,
+        password,
+        return_to: bad,
+        _csrf: regCsrf,
+      });
+      expect(regPost.status).toBe(200);
+      const lastVerify = [...mailer.sent].reverse().find((m) => m.kind === "verify")!;
+      const verifyUrl = new URL(lastVerify.link!);
+      expect(verifyUrl.searchParams.has("return_to")).toBe(false);
+      const token = verifyUrl.searchParams.get("token")!;
+
+      // GET /verify-email ignores invalid return_to
+      const verifyGet = await agent.get(
+        `/verify-email?token=${encodeURIComponent(token)}&return_to=${encodeURIComponent(bad)}`,
+      );
+      expect(verifyGet.status).toBe(200);
+      expect(verifyGet.text).not.toContain('name="return_to"');
+
+      // POST /verify-email ignores invalid return_to and does not render Continue link
+      const verifyCsrf = /name="_csrf" value="([^"]+)"/.exec(verifyGet.text)![1]!;
+      const verifyPost = await agent.post("/verify-email").type("form").send({
+        token,
+        return_to: bad,
+        _csrf: verifyCsrf,
+      });
+      expect(verifyPost.status).toBe(200);
+      expect(verifyPost.text).toContain("Email confirmed");
+      expect(verifyPost.text).not.toContain("Continue to sign in");
+    }
+
+    // Direct registerUser call also sanitizes external return_to
+    await registerUser(
+      { email: "direct@example.com", password: "validPassword123!" },
+      { ip: "127.0.0.1" },
+      "https://evil.com/steal",
+    );
+    const directVerify = [...mailer.sent].reverse().find((m) => m.to === "direct@example.com")!;
+    expect(new URL(directVerify.link!).searchParams.has("return_to")).toBe(false);
+
+    // Unregistered redirect_uri does not display client name on /register or /verify-email
+    const spoofedReturnTo = `/authorize?client_id=${client.clientId}&redirect_uri=https://evil.test/cb`;
+    const spoofReg = await agent.get(`/register?return_to=${encodeURIComponent(spoofedReturnTo)}`);
+    expect(spoofReg.text).not.toContain("Secret App");
+    const directToken = new URL(directVerify.link!).searchParams.get("token")!;
+    const spoofVerify = await agent.get(
+      `/verify-email?token=${encodeURIComponent(directToken)}&return_to=${encodeURIComponent(spoofedReturnTo)}`,
+    );
+    expect(spoofVerify.text).not.toContain("Secret App");
+  });
+
+  it("Registration without return_to: omits return_to from email link and omits Continue link after verification", async () => {
+    const email = "noreturn@example.com";
+    const password = "validPassword123!";
+    const regGet = await agent.get("/register");
+    expect(regGet.text).not.toContain('name="return_to"');
+    const csrf = /name="_csrf" value="([^"]+)"/.exec(regGet.text)![1]!;
+
+    const regPost = await agent
+      .post("/register")
+      .type("form")
+      .send({ email, password, _csrf: csrf });
+    expect(regPost.status).toBe(200);
+    expect(regPost.text).toContain("Check your email");
+
+    const verifyMail = mailer.sent.find((m) => m.kind === "verify")!;
+    expect(new URL(verifyMail.link!).searchParams.has("return_to")).toBe(false);
+    const token = mailer.tokenOf("verify");
+
+    const verifyCsrf = await csrfFrom(agent, `/verify-email?token=${encodeURIComponent(token)}`);
+    const verifyPost = await agent.post("/verify-email").type("form").send({
+      token,
+      _csrf: verifyCsrf,
+    });
+    expect(verifyPost.status).toBe(200);
+    expect(verifyPost.text).toContain("Email confirmed");
+    expect(verifyPost.text).not.toContain("Continue to sign in");
   });
 });
