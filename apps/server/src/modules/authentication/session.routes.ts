@@ -20,9 +20,9 @@ import {
 import { loginSchema } from "./authentication.schema.js";
 import { safeReturnTo, stripPromptValue } from "./return-to.js";
 import { queryFromUrl, validateAuthorizationRequest } from "../oauth/authorization.service.js";
-type LoginRequestDescription = { name: string; origin: string } | null;
+export type LoginRequestDescription = { name: string; origin: string } | null;
 
-async function describeRequest(returnTo: string | null): Promise<LoginRequestDescription> {
+export async function describeRequest(returnTo: string | null): Promise<LoginRequestDescription> {
   if (!returnTo) return null;
   const outcome = await validateAuthorizationRequest(queryFromUrl(returnTo));
   return outcome.kind === "ok"
@@ -45,6 +45,9 @@ function loginPage(
     ? `<input type="hidden" name="return_to"
 value="${escapeHtml(returnTo)}">`
     : "";
+  const registerHref = returnTo
+    ? `/register?return_to=${encodeURIComponent(returnTo)}`
+    : "/register";
   renderPage(res, {
     status,
     title: "Sign in",
@@ -59,8 +62,7 @@ type="email" required maxlength="254" autocomplete="username">` +
 name="password" type="password" required maxlength="128"
 autocomplete="current-password">` +
       `<button type="submit">Sign in</button></form>` +
-      `<p class="muted"><a href="/forgot-password">Forgot password?</a> · <a
-href="/register">Create account</a></p>`,
+      `<p class="muted"><a href="/forgot-password">Forgot password?</a> · <a href="${escapeHtml(registerHref)}">Create account</a></p>`,
   });
 }
 export function createSessionRouter(limiters: Limiters): Router {

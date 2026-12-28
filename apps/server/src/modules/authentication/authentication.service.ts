@@ -13,6 +13,7 @@ import { getMailer } from "../../infrastructure/mail/mailer.js";
 import { revokeAllUserAccess } from "../identity/revoke-user-access.js";
 import { EmailAlreadyRegisteredError, userService } from "../identity/user.service.js";
 import type { UserRow } from "../identity/user.repository.js";
+import { safeReturnTo } from "./return-to.js";
 export class InvalidCredentialsError extends Error {}
 export class EmailNotVerifiedError extends Error {}
 type Purpose = "verify_email" | "reset_password";
@@ -57,8 +58,11 @@ async function consumeEmailToken(token: string, purpose: Purpose): Promise<strin
     .returning({ userId: emailTokens.userId });
   return rows[0]?.userId ?? null;
 }
-const link = (path: string, token: string) =>
-  `${env.AUTHARIS_ISSUER}${path}?token=${encodeURIComponent(token)}`;
+const link = (path: string, token: string, returnTo?: string | null) => {
+  const safe = safeReturnTo(returnTo);
+  const base = `${env.AUTHARIS_ISSUER}${path}?token=${encodeURIComponent(token)}`;
+  return safe ? `${base}&return_to=${encodeURIComponent(safe)}` : base;
+};
 export async function issuePasswordSetupLink(userId: string): Promise<string> {
   return link("/reset-password", await createEmailToken(userId, "reset_password"));
 }
@@ -66,7 +70,9 @@ export async function issuePasswordSetupLink(userId: string): Promise<string> {
 export async function registerUser(
   input: { email: string; password: string; displayName?: string },
   ctx: AuditContext,
+  returnTo?: string | null,
 ): Promise<void> {
+  const safe = safeReturnTo(returnTo);
   const passwordHash = await hashPassword(input.password); // hash first so timing matches
   try {
     const user = await userService.create({
@@ -75,7 +81,7 @@ export async function registerUser(
       passwordHash,
     });
     const token = await createEmailToken(user.id, "verify_email");
-    await getMailer().sendVerification(user.email, link("/verify-email", token));
+    await getMailer().sendVerification(user.email, link("/verify-email", token, safe));
     await audit("user.registered", ctx, { subjectType: "user", subjectId: user.id });
   } catch (err) {
     if (!(err instanceof EmailAlreadyRegisteredError)) throw err;

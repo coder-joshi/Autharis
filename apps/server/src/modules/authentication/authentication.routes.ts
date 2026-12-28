@@ -15,6 +15,8 @@ import {
   resetSchema,
   tokenSchema,
 } from "./authentication.schema.js";
+import { safeReturnTo } from "./return-to.js";
+import { describeRequest, type LoginRequestDescription } from "./session.routes.js";
 
 const notice = (res: Response, title: string, message: string, status = 200) =>
   renderPage(res, {
@@ -25,14 +27,27 @@ const notice = (res: Response, title: string, message: string, status = 200) =>
 
 const errorLine = (msg?: string) => (msg ? `<p class="error">${escapeHtml(msg)}</p>` : "");
 
-function registerForm(req: Request, res: Response, error?: string) {
+function registerForm(
+  req: Request,
+  res: Response,
+  returnTo: string | null,
+  description: LoginRequestDescription,
+  error?: string,
+) {
+  const hidden = returnTo
+    ? `<input type="hidden" name="return_to" value="${escapeHtml(returnTo)}">`
+    : "";
+  const loginHref = returnTo ? `/login?return_to=${encodeURIComponent(returnTo)}` : "/login";
+  const intro = description
+    ? `<p class="muted">Create an account to continue to ${escapeHtml(description.name)}</p>`
+    : "";
   return (
-    `<h1>Create account</h1>${errorLine(error)}` +
-    `<form method="post" action="/register">${csrfField(issueCsrfToken(req, res))}` +
+    `<h1>Create account</h1>${intro}${errorLine(error)}` +
+    `<form method="post" action="/register">${csrfField(issueCsrfToken(req, res))}${hidden}` +
     `<label for="email">Email</label><input id="email" name="email" type="email" required maxlength="254" autocomplete="email">` +
     `<label for="displayName">Name (optional)</label><input id="displayName" name="displayName" maxlength="100" autocomplete="name">` +
     `<label for="password">Password (12 to 128 characters)</label><input id="password" name="password" type="password" required minlength="12" maxlength="128" autocomplete="new-password">` +
-    `<button type="submit">Create account</button></form><p class="muted"><a href="/login">Sign in</a></p>`
+    `<button type="submit">Create account</button></form><p class="muted"><a href="${escapeHtml(loginHref)}">Sign in</a></p>`
   );
 }
 
@@ -53,37 +68,78 @@ function tokenForm(
 export function createAuthenticationRouter(limiters: Limiters): Router {
   const r = Router();
 
-  r.get("/register", (req, res) =>
-    renderPage(res, { title: "Create account", body: registerForm(req, res) }),
-  );
+  r.get("/register", async (req, res) => {
+    const returnTo = safeReturnTo(req.query.return_to);
+    const description = await describeRequest(returnTo);
+    renderPage(res, {
+      title: "Create account",
+      body: registerForm(req, res, returnTo, description),
+    });
+  });
 
   r.post("/register", limiters.registerIp, verifyCsrf, async (req, res) => {
-    const parsed = registerSchema.safeParse(req.body ?? {});
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const returnTo = safeReturnTo(body.return_to);
+    const parsed = registerSchema.safeParse(body);
     if (!parsed.success) {
+      const description = await describeRequest(returnTo);
       return renderPage(res, {
         status: 400,
         title: "Create account",
-        body: registerForm(req, res, "Enter a valid email and a password of 12 to 128 characters."),
+        body: registerForm(
+          req,
+          res,
+          returnTo,
+          description,
+          "Enter a valid email and a password of 12 to 128 characters.",
+        ),
       });
     }
-    await registerUser(parsed.data, requestContext(req));
+    await registerUser(parsed.data, requestContext(req), returnTo);
     notice(res, "Check your email", "If the address can be used, we sent instructions to it.");
   });
 
-  r.get("/verify-email", (req, res) => {
+  r.get("/verify-email", async (req, res) => {
     const parsed = tokenSchema.safeParse(req.query);
     if (!parsed.success) return notice(res, "Invalid link", "This link is not valid.", 400);
+    const returnTo = safeReturnTo(req.query.return_to);
+    const description = await describeRequest(returnTo);
+    const intro = description
+      ? `<p class="muted">Confirm your email to continue to ${escapeHtml(description.name)}.</p>`
+      : "";
+    const extra = returnTo
+      ? `<input type="hidden" name="return_to" value="${escapeHtml(returnTo)}">`
+      : "";
     renderPage(res, {
       title: "Confirm your email",
-      body: `<h1>Confirm your email</h1>${tokenForm(req, res, "/verify-email", parsed.data.token, "", "Confirm email")}`,
+      body: `<h1>Confirm your email</h1>${intro}${tokenForm(req, res, "/verify-email", parsed.data.token, extra, "Confirm email")}`,
     });
   });
 
   r.post("/verify-email", limiters.resetIp, verifyCsrf, async (req, res) => {
-    const parsed = tokenSchema.safeParse(req.body ?? {});
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const parsed = tokenSchema.safeParse(body);
     const ok = parsed.success && (await verifyEmail(parsed.data.token, requestContext(req)));
     if (!ok) return notice(res, "Link expired", "This link is invalid or has expired.", 400);
-    notice(res, "Email confirmed", "Your email address is confirmed. You can now sign in.");
+    const returnTo = safeReturnTo(body.return_to);
+    if (!returnTo) {
+      return notice(
+        res,
+        "Email confirmed",
+        "Your email address is confirmed. You can now sign in.",
+      );
+    }
+    const description = await describeRequest(returnTo);
+    const loginHref = `/login?return_to=${encodeURIComponent(returnTo)}`;
+    const message = description
+      ? `Your email address is confirmed. You can now sign in to continue to ${description.name}.`
+      : "Your email address is confirmed. You can now sign in.";
+    renderPage(res, {
+      title: "Email confirmed",
+      body:
+        `<h1>Email confirmed</h1><p>${escapeHtml(message)}</p>` +
+        `<p><a href="${escapeHtml(loginHref)}">Continue to sign in</a></p>`,
+    });
   });
 
   r.get("/forgot-password", (req, res) =>
