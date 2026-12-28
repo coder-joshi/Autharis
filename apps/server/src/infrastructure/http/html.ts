@@ -31,6 +31,6 @@ export function renderPage(
         `<meta name="viewport" content="width=device-width, initial-scale=1">` +
         `<title>${escapeHtml(opts.title)} · Autharis</title>` +
         `<link rel="stylesheet" href="/assets/auth.css"></head>` +
-        `<body><main>${opts.body}</main></body></html>`,
+        `<body><main class="card"><p class="brand">Autharis</p>${opts.body}</main></body></html>`,
     );
 }
