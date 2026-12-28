@@ -42,8 +42,7 @@ function loginPage(
   status = 200,
 ) {
   const hidden = returnTo
-    ? `<input type="hidden" name="return_to"
-value="${escapeHtml(returnTo)}">`
+    ? `<input type="hidden" name="return_to" value="${escapeHtml(returnTo)}">`
     : "";
   const registerHref = returnTo
     ? `/register?return_to=${encodeURIComponent(returnTo)}`
@@ -53,16 +52,17 @@ value="${escapeHtml(returnTo)}">`
     title: "Sign in",
     formActionOrigins: description ? [description.origin] : [],
     body:
-      `<h1>Sign in</h1>${description ? `<p class="muted">Sign in to continue to ${escapeHtml(description.name)}</p>` : ""}` +
-      `${error ? `<p class="error">${escapeHtml(error)}</p>` : ""}` +
+      `<h1>Sign in</h1>` +
+      `${description ? `<p class="subtitle">Sign in to continue to ${escapeHtml(description.name)}</p>` : ""}` +
+      `${error ? `<p class="error" role="alert">${escapeHtml(error)}</p>` : ""}` +
       `<form method="post" action="/login">${csrfField(issueCsrfToken(req, res))}${hidden}` +
-      `<label for="email">Email</label><input id="email" name="email"
-type="email" required maxlength="254" autocomplete="username">` +
-      `<label for="password">Password</label><input id="password"
-name="password" type="password" required maxlength="128"
-autocomplete="current-password">` +
+      `<div class="field"><label for="email">Email</label>` +
+      `<input id="email" name="email" type="email" required maxlength="254" autocomplete="username"></div>` +
+      `<div class="field"><label for="password">Password</label>` +
+      `<input id="password" name="password" type="password" required maxlength="128" autocomplete="current-password"></div>` +
+      `<p class="form-link"><a href="/forgot-password">Forgot password?</a></p>` +
       `<button type="submit">Sign in</button></form>` +
-      `<p class="muted"><a href="/forgot-password">Forgot password?</a> · <a href="${escapeHtml(registerHref)}">Create account</a></p>`,
+      `<p class="auth-footer">New here? <a href="${escapeHtml(registerHref)}">Create account</a></p>`,
   });
 }
 export function createSessionRouter(limiters: Limiters): Router {
