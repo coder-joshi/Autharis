@@ -121,7 +121,7 @@ describe("redesigned /account page", () => {
     expect(res.text).toContain("<h1>Hi, Sam</h1>");
     expect(res.text).toContain("sam@example.com");
     expect(res.text).toContain("You haven't signed in to any apps yet.");
-    expect(res.text).toContain('href="/forgot-password"');
+    expect(res.text).toContain('class="btn btn-secondary btn-auto" href="/forgot-password"');
     expect(res.text).toContain("Change password");
   });
 

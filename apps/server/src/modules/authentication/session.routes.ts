@@ -195,7 +195,7 @@ export function createSessionRouter(limiters: Limiters): Router {
         `<p class="account-card-desc">We'll email you a link to change it.</p>` +
         `</div>` +
         `<div class="account-row-action">` +
-        `<a class="btn btn-auto" href="/forgot-password">Change password</a>` +
+        `<a class="btn btn-secondary btn-auto" href="/forgot-password">Change password</a>` +
         `</div></div></section>`,
     });
   });
