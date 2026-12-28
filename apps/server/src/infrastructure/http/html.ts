@@ -11,7 +11,14 @@ export function formActionSource(uri: string): string {
 }
 export function renderPage(
   res: Response,
-  opts: { title: string; body: string; status?: number; formActionOrigins?: string[] },
+  opts: {
+    title: string;
+    body: string;
+    status?: number;
+    formActionOrigins?: string[];
+    layout?: "card" | "account";
+    headerAction?: string;
+  },
 ): void {
   const csp = [
     "default-src 'none'",
@@ -21,6 +28,14 @@ export function renderPage(
     "frame-ancestors 'none'",
     ["form-action 'self'", ...(opts.formActionOrigins ?? [])].join(" "),
   ].join("; ");
+  const content =
+    opts.layout === "account"
+      ? `<body class="account-body">` +
+        `<header class="account-header"><div class="account-header-inner">` +
+        `<p class="brand account-brand">Autharis</p>${opts.headerAction ?? ""}` +
+        `</div></header>` +
+        `<main class="account-main">${opts.body}</main></body>`
+      : `<body><main class="card"><p class="brand">Autharis</p>${opts.body}</main></body>`;
   res.status(opts.status ?? 200);
   res.setHeader("Content-Security-Policy", csp);
   res.setHeader("Cache-Control", "no-store");
@@ -31,6 +46,6 @@ export function renderPage(
         `<meta name="viewport" content="width=device-width, initial-scale=1">` +
         `<title>${escapeHtml(opts.title)} · Autharis</title>` +
         `<link rel="stylesheet" href="/assets/auth.css"></head>` +
-        `<body><main class="card"><p class="brand">Autharis</p>${opts.body}</main></body></html>`,
+        `${content}</html>`,
     );
 }
