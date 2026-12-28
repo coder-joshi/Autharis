@@ -20,6 +20,8 @@ import {
 import { loginSchema } from "./authentication.schema.js";
 import { safeReturnTo, stripPromptValue } from "./return-to.js";
 import { queryFromUrl, validateAuthorizationRequest } from "../oauth/authorization.service.js";
+import { consentService } from "../oauth/consent.service.js";
+import { describeDevice, formatRelativeDate } from "./account-format.js";
 export type LoginRequestDescription = { name: string; origin: string } | null;
 
 export async function describeRequest(returnTo: string | null): Promise<LoginRequestDescription> {
@@ -117,31 +119,134 @@ export function createSessionRouter(limiters: Limiters): Router {
   r.get("/account", limiters.sessionIp, requireSession, async (req, res) => {
     const auth = req.auth!;
     const csrf = issueCsrfToken(req, res);
-    const list = await sessionService.listActiveForUser(auth.user.id);
-    const rows = list
+    const [apps, list] = await Promise.all([
+      consentService.listForUser(auth.user.id),
+      sessionService.listActiveForUser(auth.user.id),
+    ]);
+    const displayName = auth.user.displayName?.trim();
+    const greeting = displayName
+      ? `<h1>Hi, ${escapeHtml(displayName)}</h1><p class="account-email">${escapeHtml(auth.user.email)}</p>`
+      : `<h1>Hi, ${escapeHtml(auth.user.email)}</h1>`;
+
+    const appContent =
+      apps.length === 0
+        ? `<p class="account-empty">You haven't signed in to any apps yet.</p>`
+        : `<ul class="account-list">${apps
+            .map(
+              (app) =>
+                `<li class="account-row">` +
+                `<div class="account-row-info">` +
+                `<span class="account-row-title">${escapeHtml(app.clientName)}</span>` +
+                `<span class="account-row-meta">Allowed ${escapeHtml(formatRelativeDate(app.grantedAt))}</span>` +
+                `</div>` +
+                `<div class="account-row-action">` +
+                `<a class="btn btn-secondary btn-sm" href="/account/apps/${escapeHtml(app.clientRef)}/remove">Remove access</a>` +
+                `</div></li>`,
+            )
+            .join("")}</ul>`;
+
+    const sortedDevices = [...list].sort((a, b) => {
+      if (a.id === auth.session.id) return -1;
+      if (b.id === auth.session.id) return 1;
+      return 0;
+    });
+    const hasOtherSessions = sortedDevices.some((s) => s.id !== auth.session.id);
+    const deviceRows = sortedDevices
       .map((s) => {
         const current = s.id === auth.session.id;
+        const meta = current
+          ? `<span class="account-row-meta device-current">This device</span>`
+          : `<span class="account-row-meta">Last used ${escapeHtml(formatRelativeDate(s.lastSeenAt))}</span>`;
         const action = current
-          ? "<em>this device</em>"
-          : `<form method="post"
-action="/account/sessions/${escapeHtml(s.id)}/revoke">${csrfField(csrf)}<button
-type="submit">Revoke</button></form>`;
-        return `<li>${escapeHtml(s.userAgent ?? "Unknown device")}<br><span
-class="muted">${escapeHtml(s.ip ?? "")} · last active
-${s.lastSeenAt.toISOString()}</span> ${action}</li>`;
+          ? ""
+          : `<div class="account-row-action"><form method="post" action="/account/sessions/${escapeHtml(s.id)}/revoke">${csrfField(csrf)}<button type="submit" class="btn-secondary btn-sm">Sign out</button></form></div>`;
+        return (
+          `<li class="account-row">` +
+          `<div class="account-row-info">` +
+          `<span class="account-row-title">${escapeHtml(describeDevice(s.userAgent))}</span>` +
+          `${meta}</div>${action}</li>`
+        );
       })
       .join("");
+    const revokeOthers = hasOtherSessions
+      ? `<div class="account-card-footer">` +
+        `<form method="post" action="/account/sessions/revoke-others">${csrfField(csrf)}` +
+        `<button type="submit" class="btn-secondary btn-auto">Sign out other devices</button></form></div>`
+      : "";
+
     renderPage(res, {
       title: "Account",
+      layout: "account",
+      headerAction: `<form method="post" action="/logout">${csrfField(csrf)}<button type="submit" class="btn-link">Sign out</button></form>`,
       body:
-        `<h1>Account</h1><p>Signed in as ${escapeHtml(auth.user.email)}.</p>
-<h2>Active sessions</h2><ul>${rows}</ul>` +
-        `<form method="post" action="/account/sessions/revoke-others">${csrfField(csrf)}<button type="submit">Sign out other
-sessions</button></form>` +
-        `<form method="post" action="/logout">${csrfField(csrf)}<button
-type="submit">Sign out</button></form>`,
+        `<div class="account-greeting">${greeting}</div>` +
+        `<section class="card account-card" aria-labelledby="apps-heading">` +
+        `<h2 id="apps-heading">Apps you've signed in to</h2>` +
+        `<p class="account-card-desc">These can see your name and email.</p>` +
+        `${appContent}</section>` +
+        `<section class="card account-card" aria-labelledby="devices-heading">` +
+        `<h2 id="devices-heading">Your devices</h2>` +
+        `<ul class="account-list">${deviceRows}</ul>` +
+        `${revokeOthers}</section>` +
+        `<section class="card account-card" aria-labelledby="password-heading">` +
+        `<div class="account-split">` +
+        `<div class="account-row-info">` +
+        `<h2 id="password-heading">Password</h2>` +
+        `<p class="account-card-desc">We'll email you a link to change it.</p>` +
+        `</div>` +
+        `<div class="account-row-action">` +
+        `<a class="btn btn-auto" href="/forgot-password">Change password</a>` +
+        `</div></div></section>`,
     });
   });
+  r.get("/account/apps/:clientRef/remove", limiters.sessionIp, requireSession, async (req, res) => {
+    const id = z.uuid().safeParse(req.params.clientRef);
+    const app = id.success
+      ? await consentService.getForUserWithClient(req.auth!.user.id, id.data)
+      : null;
+    if (!app) {
+      return renderPage(res, {
+        status: 404,
+        title: "App not found",
+        body:
+          `<h1>App not found</h1>` +
+          `<p class="subtitle">This app isn't connected to your account.</p>` +
+          `<p class="notice-action"><a class="btn" href="/account">Back to your account</a></p>`,
+      });
+    }
+    const name = escapeHtml(app.clientName);
+    renderPage(res, {
+      title: "Remove access",
+      body:
+        `<h1>Remove access for ${name}?</h1>` +
+        `<p class="subtitle">${name} will no longer be able to access your account. You'll need to allow it again next time you sign in to it.</p>` +
+        `<form method="post" action="/account/apps/${escapeHtml(app.clientRef)}/remove">${csrfField(issueCsrfToken(req, res))}` +
+        `<div class="button-row">` +
+        `<a class="btn btn-secondary" href="/account">Cancel</a>` +
+        `<button type="submit" class="btn-danger">Remove access</button>` +
+        `</div></form>`,
+    });
+  });
+  r.post(
+    "/account/apps/:clientRef/remove",
+    limiters.sessionIp,
+    requireSession,
+    verifyCsrf,
+    async (req, res) => {
+      const id = z.uuid().safeParse(req.params.clientRef);
+      if (id.success) {
+        const removed = await consentService.revoke(req.auth!.user.id, id.data);
+        if (removed) {
+          await audit(
+            "consent.revoked",
+            { ...requestContext(req), actorUserId: req.auth!.user.id },
+            { subjectType: "client", subjectId: id.data },
+          );
+        }
+      }
+      res.redirect(303, "/account");
+    },
+  );
   r.post(
     "/account/sessions/:id/revoke",
     limiters.sessionIp,
