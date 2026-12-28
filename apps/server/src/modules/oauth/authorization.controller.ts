@@ -20,11 +20,23 @@ import {
 } from "./authorization.service.js";
 import { consentService } from "./consent.service.js";
 import type { OAuthErrorCode } from "./oauth.errors.js";
-const SCOPE_LABELS: Record<string, string> = {
-  openid: "Confirm who you are",
-  profile: "See your name",
-  email: "See your email address and whether it is verified",
-  offline_access: "Stay signed in to the app, including while you are away",
+const SCOPE_INFO: Record<string, { title: string; description: string }> = {
+  openid: {
+    title: "Confirm who you are",
+    description: "Verify your identity with this app",
+  },
+  profile: {
+    title: "Your name",
+    description: "So the app can greet you",
+  },
+  email: {
+    title: "Your email address",
+    description: "So the app knows who you are and whether it is verified",
+  },
+  offline_access: {
+    title: "Stay signed in to the app",
+    description: "Keep you signed in while you are away",
+  },
 };
 function noStore(res: Response) {
   res.setHeader("Cache-Control", "no-store");
@@ -34,8 +46,9 @@ function fatalPage(res: Response, message: string, status = 400) {
   renderPage(res, {
     status,
     title: "Authorization error",
-    body: `<h1>Authorization error</h1><p>${escapeHtml(message)}</p><p
-class="muted">Return to the application and try again.</p>`,
+    body:
+      `<h1>Authorization error</h1><p class="subtitle">${escapeHtml(message)}</p>` +
+      `<p class="hint">Return to the application and try again.</p>`,
   });
 }
 function clientError(r: ValidatedAuthorizationRequest, error: OAuthErrorCode, description: string) {
@@ -100,23 +113,32 @@ export function createAuthorizeRouter(limiters: Limiters): Router {
     if (needsConsent) {
       if (q.prompt.has("none"))
         return res.redirect(302, clientError(q, "consent_required", "user consent is required"));
-      const items = q.scopes.map((s) => `<li>${escapeHtml(SCOPE_LABELS[s] ?? s)}</li>`).join("");
+      const items = q.scopes
+        .map((s) => {
+          const info = SCOPE_INFO[s];
+          if (!info) return `<li class="scope-item"><span class="scope-title">${escapeHtml(s)}</span></li>`;
+          return (
+            `<li class="scope-item">` +
+            `<span class="scope-title">${escapeHtml(info.title)}</span>` +
+            `<span class="scope-desc">${escapeHtml(info.description)}</span>` +
+            `</li>`
+          );
+        })
+        .join("");
       return renderPage(res, {
         title: "Authorize application",
         formActionOrigins: [formActionSource(q.redirectUri)],
         body:
           `<h1>${escapeHtml(q.client.name)} wants access</h1>` +
-          `<p>Signed in as ${escapeHtml(auth.user.email)}. This application
-will be able to:</p><ul>${items}</ul>` +
-          `<p class="muted">You will be sent to ${escapeHtml(new URL(q.redirectUri).host)}.</p>` +
-          `<form method="post"
-action="/consent">${csrfField(issueCsrfToken(req, res))}` +
-          `<input type="hidden" name="return_to"
-value="${escapeHtml(req.originalUrl)}">` +
-          `<button type="submit" name="decision" value="allow">Allow</button>
-` +
-          `<button type="submit" name="decision" value="deny">Deny</button>
-</form>`,
+          `<p class="subtitle">Signed in as ${escapeHtml(auth.user.email)}</p>` +
+          `<ul class="scope-list">${items}</ul>` +
+          `<p class="info-box">You will be sent to <strong>${escapeHtml(new URL(q.redirectUri).host)}</strong>. Your password is never shared with the app.</p>` +
+          `<form method="post" action="/consent">${csrfField(issueCsrfToken(req, res))}` +
+          `<input type="hidden" name="return_to" value="${escapeHtml(req.originalUrl)}">` +
+          `<div class="button-row">` +
+          `<button type="submit" name="decision" value="deny" class="btn-secondary">Deny</button>` +
+          `<button type="submit" name="decision" value="allow">Allow</button>` +
+          `</div></form>`,
       });
     }
     // 3. Issue the code.
