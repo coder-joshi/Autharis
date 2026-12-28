@@ -6,6 +6,7 @@ import {
   renderPage,
 } from "../../infrastructure/http/html.js";
 import { audit, requestContext } from "../../infrastructure/logging/audit.service.js";
+import type { Limiters } from "../../infrastructure/rate-limiting/rate-limit.middleware.js";
 import { issueCsrfToken, verifyCsrf } from "../../middleware/csrf.js";
 import { buildClientRedirect } from "../oauth/authorization.service.js";
 import { clearSessionCookie } from "../sessions/session.cookies.js";
@@ -44,9 +45,9 @@ async function finish(req: Request, res: Response, raw: Record<string, unknown>)
   });
 }
 
-export function createLogoutRouter(): Router {
+export function createLogoutRouter(limiters: Limiters): Router {
   const r = Router();
-  r.get("/logout", async (req, res) => {
+  r.get("/logout", limiters.sessionIp, async (req, res) => {
     const raw = req.query as Record<string, unknown>;
     const parsed = await resolveLogoutRequest(raw);
     if (!parsed.ok) return errorPage(res, parsed.message);
@@ -62,7 +63,7 @@ export function createLogoutRouter(): Router {
         `${csrfField(issueCsrfToken(req, res))}${hidden}<button type="submit">Sign out</button></form>`,
     });
   });
-  r.post("/logout", verifyCsrf, (req, res) =>
+  r.post("/logout", limiters.sessionIp, verifyCsrf, (req, res) =>
     finish(req, res, (req.body ?? {}) as Record<string, unknown>),
   );
   return r;

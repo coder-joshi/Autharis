@@ -42,19 +42,23 @@ export function createApp(options: AppOptions = {}) {
   const limiters = createLimiters(options.limits);
   app.use(healthRouter);
   app.use(createAuthenticationRouter(limiters));
-  app.use(createAuthorizeRouter());
+  app.use(createAuthorizeRouter(limiters));
   app.use(createSessionRouter(limiters));
   app.use(createTokenRouter(limiters));
   app.use(createRevokeRouter(limiters));
-  app.use(createLogoutRouter());
+  app.use(createLogoutRouter(limiters));
   app.use(createOidcRouter());
   app.use(createUserInfoRouter(limiters));
   app.use(createAdminRouter(limiters));
   const dashboardDir =
     env.DASHBOARD_DIR ?? fileURLToPath(new URL("../../dashboard/dist", import.meta.url));
   app.use("/admin", express.static(dashboardDir, { index: false, redirect: false }));
-  app.get("/admin/*splat", (_req, res) => res.sendFile(path.join(dashboardDir, "index.html")));
-  app.get("/admin", (_req, res) => res.sendFile(path.join(dashboardDir, "index.html")));
+  app.get("/admin/*splat", limiters.adminIp, (_req, res) =>
+    res.sendFile(path.join(dashboardDir, "index.html")),
+  );
+  app.get("/admin", limiters.adminIp, (_req, res) =>
+    res.sendFile(path.join(dashboardDir, "index.html")),
+  );
   app.use(notFoundHandler);
   app.use(errorHandler);
   return app;

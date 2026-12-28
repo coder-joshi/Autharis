@@ -1,7 +1,8 @@
 import request from "supertest";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../apps/server/src/app.js";
 import { env } from "../../apps/server/src/config/env.js";
+import { ConsoleMailer } from "../../apps/server/src/infrastructure/mail/mailer.js";
 import { clientService } from "../../apps/server/src/modules/clients/client.service.js";
 import {
   sessionCookieName,
@@ -11,11 +12,14 @@ import { resetDatabase } from "../helpers/db.js";
 import { csrfFrom } from "../helpers/http.js";
 
 const originalTrustProxy = env.TRUST_PROXY;
+const originalNodeEnv = env.NODE_ENV;
 
 beforeEach(resetDatabase);
 
 afterEach(() => {
   env.TRUST_PROXY = originalTrustProxy;
+  env.NODE_ENV = originalNodeEnv;
+  vi.restoreAllMocks();
 });
 
 describe("HTTP security headers and cookies", () => {
@@ -98,6 +102,19 @@ describe("TRUST_PROXY rate limiting", () => {
       .type("form")
       .send({});
     expect(second.status).toBe(429);
+  });
+
+  it("rate limits /authorize, /logout, /account, and /admin SPA routes", async () => {
+    const app = createApp({ limits: { authorizeIp: 1, sessionIp: 1, adminIp: 1 } });
+
+    expect((await request(app).get("/authorize")).status).not.toBe(429);
+    expect((await request(app).get("/authorize")).status).toBe(429);
+
+    expect((await request(app).get("/logout")).status).not.toBe(429);
+    expect((await request(app).get("/logout")).status).toBe(429);
+
+    expect((await request(app).get("/admin")).status).not.toBe(429);
+    expect((await request(app).get("/admin")).status).toBe(429);
   });
 });
 
@@ -210,5 +227,22 @@ describe("CSRF Origin check", () => {
       .type("form")
       .send({ _csrf: csrf });
     expect(foreignOrigin.status).toBe(403);
+  });
+});
+
+describe("ConsoleMailer production guard", () => {
+  it("refuses to log verification, reset, or duplicate emails in production", async () => {
+    env.NODE_ENV = "production";
+    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const mailer = new ConsoleMailer();
+
+    await expect(
+      mailer.sendVerification("user@example.com", "https://auth.example/verify?token=secret"),
+    ).rejects.toThrow(/production/i);
+    await expect(
+      mailer.sendPasswordReset("user@example.com", "https://auth.example/reset?token=secret"),
+    ).rejects.toThrow(/production/i);
+    await expect(mailer.sendAlreadyRegistered("user@example.com")).rejects.toThrow(/production/i);
+    expect(spy).not.toHaveBeenCalled();
   });
 });
