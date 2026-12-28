@@ -77,12 +77,16 @@ app.get("/callback", async (req, res) => {
   res.redirect("/");
 });
 
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
 app.get("/", (req, res) => {
   if (!req.session.user) {
     res.send('<a href="/login">Sign in</a>');
     return;
   }
-  res.send(`Hello ${req.session.user.email ?? req.session.user.sub}`);
+  res.send(`Hello ${escapeHtml(req.session.user.email ?? req.session.user.sub)}`);
 });
 
 app.listen(port, () => {
