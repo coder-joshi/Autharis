@@ -67,6 +67,9 @@ autocomplete="current-password">` +
 }
 export function createSessionRouter(limiters: Limiters): Router {
   const r = Router();
+  r.get("/", (_req, res) => {
+    res.redirect(303, "/account");
+  });
   r.get("/login", async (req, res) => {
     const returnTo = safeReturnTo(req.query.return_to);
     return loginPage(req, res, returnTo, await describeRequest(returnTo));
