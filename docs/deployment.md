@@ -16,7 +16,7 @@ Create `.env.production` on the server (never commit it) with the following vari
 - `AUTHARIS_ISSUER` — exact public `https://` origin with no trailing slash (for example `https://id.example.com`)
 - `TRUST_PROXY=1` — set to the number of reverse proxies in front of Autharis (never `true`)
 - `POSTGRES_PASSWORD` — strong random hex password (e.g. generated with `openssl rand -hex 16`)
-- `SMTP_URL` — SMTP connection URL for your mail provider
+- `SMTP_URL` — SMTP connection URL for your mail provider (e.g. `smtp://...` or `smtps://...`). An invalid `SMTP_URL` fails startup, and `docker-compose.prod.yml` (`restart: unless-stopped`) will keep restarting the container until it is corrected.
 - `MAIL_FROM` — sender address (for example `Autharis <no-reply@id.example.com>`)
 
 See [configuration.md](./configuration.md) for optional variables and defaults.
@@ -25,13 +25,13 @@ Note: `docker-compose.prod.yml` constructs `DATABASE_URL` from `POSTGRES_PASSWOR
 
 ## 2. Generate and install the signing key
 
-Generate an RSA 3072-bit key pair (never commit `.pem` files):
+Generate an RSA 3072-bit key pair (never commit `.pem` files). On Windows, run this script in Git Bash:
 
 ```bash
 ./scripts/generate-signing-key.sh
 ```
 
-Copy the private key into `./keys/` and grant read access only to the container user (`uid:gid 10001:10001`):
+The script writes a timestamped file (`signing-<stamp>.private.pem`) into `.keys/` (or the directory you pass as the first argument). Copy and rename it to `keys/signing-current.private.pem` to match `AUTHARIS_SIGNING_KEY_PATH: /keys/signing-current.private.pem` in `docker-compose.prod.yml`. On Linux, grant read access only to the container user (`uid:gid 10001:10001`):
 
 ```bash
 mkdir -p keys/public
@@ -87,7 +87,7 @@ curl -fsS https://id.example.com/ready
 curl -fsS https://id.example.com/.well-known/openid-configuration
 ```
 
-`/ready` should return HTTP `200`.
+`/ready` should return HTTP `200`. If the `autharis` container keeps restarting instead (for example due to an invalid `SMTP_URL` or `AUTHARIS_ISSUER`), inspect the startup error with `$C logs autharis`.
 
 ## 5. Bootstrap the first administrator
 

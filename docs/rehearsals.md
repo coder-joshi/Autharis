@@ -105,3 +105,25 @@ Then started `node dist/server.js` on port `3099` with `DATABASE_URL` pointing t
 3. **`scripts/generate-signing-key.sh` line endings:** File has CRLF (`\r\n`) line endings in the repo. It ran cleanly under Git Bash on Windows, but should be checked/converted to LF (`\n`) before running on Linux (`#!/usr/bin/env bash\r` can fail on Linux). Not modified in this branch (docs-only change).
 4. **Windows binary redirection note:** On Windows, run `pg_dump` / `pg_restore` redirection (`>` / `<`) from Bash (e.g., Git Bash), not PowerShell 5.1, to avoid encoding/stream corruption.
 5. **`.gitignore` gap:** `.gitignore` ignores `.keys/`, `keys/`, and `*.pem`, but does **not** ignore `*.dump`. Store dumps outside the repo (or be careful not to stage them). Not modified in this branch.
+
+## 2026-12-28 — Clean install rehearsal
+
+- **Setup:** Fresh copy from GitHub in a separate folder on the same Windows laptop, using `docker-compose.prod.yml`, with HTTPS through a temporary Cloudflare tunnel.
+- **Passed:**
+  - Build and start
+  - Migrations
+  - `GET /ready` returned `200`
+  - Admin bootstrap and admin login
+  - Registration with a real Gmail SMTP email, verification, and sign-in
+  - Client registration
+  - Data kept after `docker compose down` / `up`
+- **Problems:**
+  1. On Windows, `./scripts/generate-signing-key.sh` needed Git Bash.
+  2. The generated private key file had to be renamed to `signing-current.private.pem` inside `keys/` (to match `AUTHARIS_SIGNING_KEY_PATH: /keys/signing-current.private.pem` in `docker-compose.prod.yml`).
+  3. An invalid `SMTP_URL` caused the app container to restart repeatedly (`restart: unless-stopped`) until corrected.
+- **Not tested:**
+  - A separate machine
+  - A real domain and reverse proxy
+  - Backup restore in this install
+  - Key rotation in this install
+  - Upgrade (first release)
