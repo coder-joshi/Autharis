@@ -116,7 +116,8 @@ export function createAuthorizeRouter(limiters: Limiters): Router {
       const items = q.scopes
         .map((s) => {
           const info = SCOPE_INFO[s];
-          if (!info) return `<li class="scope-item"><span class="scope-title">${escapeHtml(s)}</span></li>`;
+          if (!info)
+            return `<li class="scope-item"><span class="scope-title">${escapeHtml(s)}</span></li>`;
           return (
             `<li class="scope-item">` +
             `<span class="scope-title">${escapeHtml(info.title)}</span>` +

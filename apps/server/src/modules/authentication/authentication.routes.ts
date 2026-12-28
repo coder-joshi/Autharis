@@ -112,10 +112,16 @@ export function createAuthenticationRouter(limiters: Limiters): Router {
       });
     }
     await registerUser(parsed.data, requestContext(req), returnTo);
-    notice(res, "Check your email", "If the address can be used, we sent instructions to it.", 200, {
-      href: "/login",
-      label: "Back to sign in",
-    });
+    notice(
+      res,
+      "Check your email",
+      "If the address can be used, we sent instructions to it.",
+      200,
+      {
+        href: "/login",
+        label: "Back to sign in",
+      },
+    );
   });
 
   r.get("/verify-email", limiters.sessionIp, async (req, res) => {
@@ -234,10 +240,16 @@ export function createAuthenticationRouter(limiters: Limiters): Router {
         href: "/login",
         label: "Back to sign in",
       });
-    notice(res, "Password updated", "Your password was changed. Sign in with the new password.", 200, {
-      href: "/login",
-      label: "Back to sign in",
-    });
+    notice(
+      res,
+      "Password updated",
+      "Your password was changed. Sign in with the new password.",
+      200,
+      {
+        href: "/login",
+        label: "Back to sign in",
+      },
+    );
   });
 
   return r;
