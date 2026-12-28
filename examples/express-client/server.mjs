@@ -37,7 +37,33 @@ app.use(
   }),
 );
 
-app.get("/login", async (req, res) => {
+const authHits = new Map();
+const AUTH_WINDOW_MS = 60_000;
+const AUTH_LIMIT = 30;
+
+function limitAuth(req, res, next) {
+  const now = Date.now();
+  const key = req.ip ?? "unknown";
+  const entry = authHits.get(key);
+  if (!entry || now >= entry.resetAt) {
+    if (authHits.size > 1000) {
+      for (const [k, v] of authHits) {
+        if (now >= v.resetAt) authHits.delete(k);
+      }
+    }
+    authHits.set(key, { count: 1, resetAt: now + AUTH_WINDOW_MS });
+    next();
+    return;
+  }
+  entry.count += 1;
+  if (entry.count > AUTH_LIMIT) {
+    res.status(429).send("Too many requests");
+    return;
+  }
+  next();
+}
+
+app.get("/login", limitAuth, async (req, res) => {
   const verifier = client.randomPKCECodeVerifier();
   const state = client.randomState();
   const nonce = client.randomNonce();
@@ -54,7 +80,7 @@ app.get("/login", async (req, res) => {
   res.redirect(url.href);
 });
 
-app.get("/callback", async (req, res) => {
+app.get("/callback", limitAuth, async (req, res) => {
   const saved = req.session.oidc;
   if (!saved) {
     res.status(400).send("No sign-in in progress");
