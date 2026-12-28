@@ -71,7 +71,12 @@ export function createLimiters(overrides: Partial<LimitConfig> = {}) {
       handler: htmlHandler,
     }),
     tokenIp: rateLimit({ ...common, windowMs: MIN, limit: c.tokenIp, handler: jsonHandler }),
-    authorizeIp: rateLimit({ ...common, windowMs: MIN, limit: c.authorizeIp, handler: htmlHandler }),
+    authorizeIp: rateLimit({
+      ...common,
+      windowMs: MIN,
+      limit: c.authorizeIp,
+      handler: htmlHandler,
+    }),
     sessionIp: rateLimit({ ...common, windowMs: MIN, limit: c.sessionIp, handler: htmlHandler }),
     adminIp: rateLimit({ ...common, windowMs: MIN, limit: c.adminIp, handler: jsonHandler }),
     adminWrite: rateLimit({
