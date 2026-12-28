@@ -169,10 +169,16 @@ describe("authorization interactions", () => {
     const loginRedirect = new URL(res.headers.location!, "http://localhost");
     expect(loginRedirect.pathname).toBe("/login");
     expect(loginRedirect.searchParams.get("return_to")).toMatch(/^\/authorize\?/);
-    const none = await request(app).get(authorizeUrl(client.clientId, { prompt: "none" }));
-    const target = clientResponse(none.headers.location!);
+    const none = await request(app).get(
+      authorizeUrl(client.clientId, { prompt: "none", state: "none-state" }),
+    );
     expect(none.status).toBe(302);
+    expect(none.text).not.toContain("Sign in");
+    const target = clientResponse(none.headers.location!);
+    expect(target.origin + target.pathname).toBe(redirectUri);
     expect(target.searchParams.get("error")).toBe("login_required");
+    expect(target.searchParams.get("state")).toBe("none-state");
+    expect(target.searchParams.has("code")).toBe(false);
     expect(target.searchParams.get("iss")).toBe(issuer);
   });
 
