@@ -559,3 +559,80 @@ describe("authorization interactions", () => {
     expect(Number(id2.auth_time)).toBeGreaterThan(Number(id1.auth_time));
   });
 });
+
+describe("POST /authorize", () => {
+  it("303-redirects form-encoded POST parameters into the GET /authorize flow", async () => {
+    const client = await makeClient({ requireConsent: false });
+    const { agent } = await signedInAgent();
+    const fields = {
+      client_id: client.clientId,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: "openid profile",
+      state: "post-state",
+      nonce: "post-nonce",
+      code_challenge: challenge,
+      code_challenge_method: "S256",
+    };
+
+    const postRes = await agent.post("/authorize").type("form").send(fields);
+    expect(postRes.status).toBe(303);
+    expect(postRes.headers["cache-control"]).toBe("no-store");
+    expect(postRes.headers["pragma"]).toBe("no-cache");
+    const target = new URL(postRes.headers.location!, issuer);
+    expect(target.pathname).toBe("/authorize");
+    for (const [k, v] of Object.entries(fields)) {
+      expect(target.searchParams.get(k)).toBe(v);
+    }
+
+    const getRes = await agent.get(postRes.headers.location!);
+    expect(getRes.status).toBe(302);
+    const callbackUrl = clientResponse(getRes.headers.location!);
+    expect(callbackUrl.searchParams.get("code")).toBeTruthy();
+    expect(callbackUrl.searchParams.get("state")).toBe("post-state");
+    expect(callbackUrl.searchParams.get("iss")).toBe(issuer);
+  });
+
+  it("preserves repeated parameters in the 303 redirect so GET /authorize rejects them", async () => {
+    const client = await makeClient();
+    const app = createApp();
+    const postRes = await request(app)
+      .post("/authorize")
+      .type("form")
+      .send(
+        `client_id=${encodeURIComponent(client.clientId)}&client_id=${encodeURIComponent(client.clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&response_type=code&scope=openid`,
+      );
+    expect(postRes.status).toBe(303);
+    const getRes = await request(app).get(postRes.headers.location!);
+    expect(getRes.status).toBe(400);
+    expect(getRes.headers.location!).toBeUndefined();
+  });
+
+  it("rejects non-form-encoded or missing Content-Type without redirecting", async () => {
+    const client = await makeClient();
+    const app = createApp();
+    const jsonRes = await request(app)
+      .post("/authorize")
+      .set("Content-Type", "application/json")
+      .send({ client_id: client.clientId });
+    const textRes = await request(app)
+      .post("/authorize")
+      .set("Content-Type", "text/plain")
+      .send(`client_id=${client.clientId}`);
+    const missingRes = await request(app).post("/authorize");
+    for (const res of [jsonRes, textRes, missingRes]) {
+      expect(res.status).toBe(415);
+      expect(res.headers["cache-control"]).toBe("no-store");
+      expect(res.headers.location!).toBeUndefined();
+    }
+  });
+
+  it("rejects oversized POST /authorize bodies (>32 KB) with 413", async () => {
+    const res = await request(createApp())
+      .post("/authorize")
+      .type("form")
+      .send(`state=${"x".repeat(33_000)}`);
+    expect(res.status).toBe(413);
+    expect(res.body).toEqual({ error: "invalid_request" });
+  });
+});

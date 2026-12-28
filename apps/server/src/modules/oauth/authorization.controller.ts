@@ -29,9 +29,9 @@ function noStore(res: Response) {
   res.setHeader("Cache-Control", "no-store");
   res.setHeader("Pragma", "no-cache");
 }
-function fatalPage(res: Response, message: string) {
+function fatalPage(res: Response, message: string, status = 400) {
   renderPage(res, {
-    status: 400,
+    status,
     title: "Authorization error",
     body: `<h1>Authorization error</h1><p>${escapeHtml(message)}</p><p
 class="muted">Return to the application and try again.</p>`,
@@ -47,6 +47,24 @@ function clientError(r: ValidatedAuthorizationRequest, error: OAuthErrorCode, de
 }
 export function createAuthorizeRouter(): Router {
   const r = Router();
+  r.post("/authorize", (req, res) => {
+    noStore(res);
+    if (!req.is("application/x-www-form-urlencoded")) {
+      return fatalPage(res, "Content-Type must be application/x-www-form-urlencoded.", 415);
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const params = new URLSearchParams();
+    for (const [k, v] of Object.entries(body)) {
+      if (typeof v === "string") params.append(k, v);
+      else if (Array.isArray(v)) {
+        for (const item of v) {
+          if (typeof item === "string") params.append(k, item);
+        }
+      }
+    }
+    const query = params.toString();
+    res.redirect(303, query ? `/authorize?${query}` : "/authorize");
+  });
   r.get("/authorize", async (req, res) => {
     noStore(res);
     const outcome = await validateAuthorizationRequest(req.query as Record<string, unknown>);
