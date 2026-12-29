@@ -25,7 +25,7 @@ Autharis is a self-hostable identity and authentication platform built around Op
 | Admin dashboard & API (`/admin`)                         | Implemented and tested | `tests/integration/dashboard.test.ts`                                                                                                              |
 | PostgreSQL schema & migrations                           | Implemented and tested | `tests/integration/database.test.ts`                                                                                                               |
 | Self-hosted Docker deployment                            | Partial                | `Dockerfile`, `docker-compose.prod.yml`, `Caddyfile`, [docs/deployment.md](docs/deployment.md); clean-host restore/rotation rehearsal still manual |
-| OpenID Connect conformance suite                         | Basic OP run recorded  | 35 tests on suite `5.3.6` (21 passed, 5 warning, 4 review, 5 skipped, 0 failed; not certified); see [docs/conformance.md](docs/conformance.md) |
+| OpenID Connect conformance suite                         | Basic OP run recorded  | 35 tests on suite `5.3.6` (21 passed, 5 warning, 4 review, 5 skipped, 0 failed; not certified); see [docs/conformance.md](docs/conformance.md)     |
 | Multi-factor authentication (TOTP/WebAuthn)              | Planned                | Required before production use                                                                                                                     |
 | Shared rate-limit store (multi-instance)                 | Planned                | Required for horizontal scaling                                                                                                                    |
 | Token introspection endpoint                             | Planned                | Access tokens are opaque and checked directly against PostgreSQL                                                                                   |
@@ -104,29 +104,29 @@ Or individually: `npm test`, `npm run typecheck`, `npm run lint`, `npm run forma
 
 See [docs/configuration.md](docs/configuration.md) for the full reference. Copy `.env.example` to `.env` for local development and never commit real values.
 
-| Variable                         | Default                         | Required   | Description                                                                        |
-| -------------------------------- | ------------------------------- | ---------- | ---------------------------------------------------------------------------------- |
+| Variable                         | Default                         | Required   | Description                                                                         |
+| -------------------------------- | ------------------------------- | ---------- | ----------------------------------------------------------------------------------- |
 | `NODE_ENV`                       | `development`                   | no         | `production` enables `Secure` and `__Host-` cookies and the `https://` issuer check |
-| `PORT`                           | `3000`                          | no         | HTTP listen port                                                                   |
-| `AUTHARIS_ISSUER`                | none                            | yes        | Public origin, no path or trailing slash (`https://` required in production)       |
-| `DATABASE_URL`                   | none                            | yes        | PostgreSQL connection string                                                       |
-| `DB_POOL_MAX`                    | `10`                            | no         | Connection pool size                                                               |
-| `TRUST_PROXY`                    | `false`                         | no         | Proxy hop count (for example `1`); never `true`                                    |
-| `REQUIRE_EMAIL_VERIFICATION`     | `true`                          | no         | Block login until the user's email is verified                                     |
-| `SESSION_IDLE_TTL_SECONDS`       | `7200`                          | no         | Idle session limit (2 hours)                                                       |
-| `SESSION_ABSOLUTE_TTL_SECONDS`   | `43200`                         | no         | Absolute session limit (12 hours)                                                  |
-| `AUTH_CODE_TTL_SECONDS`          | `60`                            | no         | Authorization code lifetime (10–600 seconds)                                       |
-| `ACCESS_TOKEN_TTL_SECONDS`       | `600`                           | no         | Access token lifetime (60–3600 seconds)                                            |
-| `ID_TOKEN_TTL_SECONDS`           | `600`                           | no         | ID token lifetime (60–3600 seconds)                                                |
-| `REFRESH_TOKEN_TTL_SECONDS`      | `1209600`                       | no         | Refresh token lifetime from each use (14 days)                                     |
-| `REFRESH_ABSOLUTE_TTL_SECONDS`   | `2592000`                       | no         | Refresh family absolute limit (30 days)                                            |
-| `AUTHARIS_SIGNING_KEY_PATH`      | none                            | yes        | RSA PKCS#8 PEM private key path (2048 bits or more)                                |
-| `AUTHARIS_EXTRA_PUBLIC_KEYS_DIR` | none                            | no         | Directory of extra public PEMs published in `/jwks`                                |
-| `DASHBOARD_DIR`                  | auto                            | no         | Built dashboard directory (`/app/dashboard/dist` in Docker)                        |
-| `SMTP_URL`                       | none                            | production | SMTP URL (for example `smtp://...` or `smtps://...`)                               |
-| `MAIL_FROM`                      | `Autharis <no-reply@localhost>` | production | Sender address for verification and password-reset emails                          |
-| `POSTGRES_PASSWORD`              | none                            | compose    | Database password used by Docker Compose                                           |
-| `TEST_DATABASE_URL`              | none                            | tests      | Test PostgreSQL URL (database name must end in `_test`)                            |
+| `PORT`                           | `3000`                          | no         | HTTP listen port                                                                    |
+| `AUTHARIS_ISSUER`                | none                            | yes        | Public origin, no path or trailing slash (`https://` required in production)        |
+| `DATABASE_URL`                   | none                            | yes        | PostgreSQL connection string                                                        |
+| `DB_POOL_MAX`                    | `10`                            | no         | Connection pool size                                                                |
+| `TRUST_PROXY`                    | `false`                         | no         | Proxy hop count (for example `1`); never `true`                                     |
+| `REQUIRE_EMAIL_VERIFICATION`     | `true`                          | no         | Block login until the user's email is verified                                      |
+| `SESSION_IDLE_TTL_SECONDS`       | `7200`                          | no         | Idle session limit (2 hours)                                                        |
+| `SESSION_ABSOLUTE_TTL_SECONDS`   | `43200`                         | no         | Absolute session limit (12 hours)                                                   |
+| `AUTH_CODE_TTL_SECONDS`          | `60`                            | no         | Authorization code lifetime (10–600 seconds)                                        |
+| `ACCESS_TOKEN_TTL_SECONDS`       | `600`                           | no         | Access token lifetime (60–3600 seconds)                                             |
+| `ID_TOKEN_TTL_SECONDS`           | `600`                           | no         | ID token lifetime (60–3600 seconds)                                                 |
+| `REFRESH_TOKEN_TTL_SECONDS`      | `1209600`                       | no         | Refresh token lifetime from each use (14 days)                                      |
+| `REFRESH_ABSOLUTE_TTL_SECONDS`   | `2592000`                       | no         | Refresh family absolute limit (30 days)                                             |
+| `AUTHARIS_SIGNING_KEY_PATH`      | none                            | yes        | RSA PKCS#8 PEM private key path (2048 bits or more)                                 |
+| `AUTHARIS_EXTRA_PUBLIC_KEYS_DIR` | none                            | no         | Directory of extra public PEMs published in `/jwks`                                 |
+| `DASHBOARD_DIR`                  | auto                            | no         | Built dashboard directory (`/app/dashboard/dist` in Docker)                         |
+| `SMTP_URL`                       | none                            | production | SMTP URL (for example `smtp://...` or `smtps://...`)                                |
+| `MAIL_FROM`                      | `Autharis <no-reply@localhost>` | production | Sender address for verification and password-reset emails                           |
+| `POSTGRES_PASSWORD`              | none                            | compose    | Database password used by Docker Compose                                            |
+| `TEST_DATABASE_URL`              | none                            | tests      | Test PostgreSQL URL (database name must end in `_test`)                             |
 
 ## Docker Deployment
 
