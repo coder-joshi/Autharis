@@ -6,9 +6,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-## [0.1.0] - 2026-12-29
+## [0.2.0] - 2026-12-29
 
-Initial pre-release. Below `1.0.0`, minor versions (`0.x.0`) may include breaking changes (see [docs/compatibility.md](docs/compatibility.md)).
+Pre-release built on top of `v0.1.0`. Below `1.0.0`, minor versions (`0.x.0`) may include breaking changes (see [docs/compatibility.md](docs/compatibility.md)).
+
+### Added
+
+- UI mockups under `docs/mockups/` (PR #45).
+- Shared card layout and stylesheet (`auth.css`) with restyled login, registration, email verification, password reset, and consent pages (PR #46).
+- Redesigned `/account` page with connected apps list, consent list queries, device/date formatters, remove-access confirmation flow, and account isolation tests (PR #47).
+- Additional security audit tests covering `POST /login` IP and email rate limiting, signing key reload persistence across restarts, tampered access/refresh tokens, expired and tampered-signature ID tokens, and client secret SHA-256 hash verification.
+- Draft release notes in `docs/release-notes-v0.2.0.md`.
+
+### Changed
+
+- Updated `README.md` with environment variable reference, Render deployment instructions, known limitations, and OpenID conformance run status.
+
+### Upgrade Notes
+
+- **Database migrations:** No new migrations since `v0.1.0` (`drizzle/0000_init.sql` through `drizzle/0006_refresh-tokens.sql`).
+- **Environment variables:** No new environment variables since `v0.1.0`. See [docs/configuration.md](docs/configuration.md).
+
+### Notes
+
+- OpenID Foundation conformance suite (`5.3.6`, **Basic OP profile**, plan `zX1mvKAqCBQxo`, variant `server_metadata=discovery`, `client_registration=static_client`, run `2026-12-28`): **35 tests run — 21 passed, 5 warning, 4 review, 5 skipped, 0 failed** (see [docs/conformance.md](docs/conformance.md)). Interoperability evidence only; Autharis is **not** OpenID Certified.
+- Production-readiness criteria remain open (see [docs/production-readiness.md](docs/production-readiness.md)). Autharis is **not** production-ready yet.
+
+## [0.1.0] - 2026-12-28
+
+Initial pre-release (tagged at `af1f0d8`). Below `1.0.0`, minor versions (`0.x.0`) may include breaking changes (see [docs/compatibility.md](docs/compatibility.md)).
 
 ### Added
 
@@ -22,8 +48,6 @@ Initial pre-release. Below `1.0.0`, minor versions (`0.x.0`) may include breakin
 - Developer guides under `docs/guides/` (`quick-start.md`, `first-oidc-client.md`, `client-registration.md`, `troubleshooting.md`) and `docs/compatibility.md`.
 - Release workflow (`.github/workflows/release.yml`) publishing lowercase GHCR images via `docker/metadata-action` and generating GitHub release notes.
 - Public repository checklist (`docs/public-release-checklist.md`).
-- Additional security audit tests covering `POST /login` IP and email rate limiting, signing key reload persistence across restarts, tampered access/refresh tokens, expired and tampered-signature ID tokens, and client secret SHA-256 hash verification.
-- Updated `README.md` with environment variable reference, Render deployment instructions, known limitations, and conformance run status.
 
 ### Upgrade Notes
 

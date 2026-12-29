@@ -4,7 +4,7 @@
 
 Autharis is a self-hostable identity and authentication platform built around OpenID Connect (OIDC) and OAuth 2.0. It runs as a modular monolith backed by PostgreSQL and includes an admin dashboard for managing clients, users, and audit logs.
 
-> **Project status:** Pre-release (`v0.1.0`). Autharis is **not** production-ready yet — see [docs/production-readiness.md](docs/production-readiness.md) for open criteria (independent security review, MFA, shared rate-limit store, production transactional email verification, and clean-host restore/rotation rehearsals). On the OpenID Foundation conformance suite (`5.3.6`, Basic OP profile, plan `zX1mvKAqCBQxo`), Autharis ran 35 tests: **21 passed, 5 warning, 4 review, 5 skipped, 0 failed** ([docs/conformance.md](docs/conformance.md)). Autharis is **not** OpenID Certified.
+> **Project status:** Pre-release (`v0.2.0`). Autharis is **not** production-ready yet — see [docs/production-readiness.md](docs/production-readiness.md) for open criteria (independent security review, MFA, shared rate-limit store, production transactional email verification, and clean-host restore/rotation rehearsals). On the OpenID Foundation conformance suite (`5.3.6`, Basic OP profile, plan `zX1mvKAqCBQxo`), Autharis ran 35 tests: **21 passed, 5 warning, 4 review, 5 skipped, 0 failed** ([docs/conformance.md](docs/conformance.md)). Autharis is **not** OpenID Certified.
 
 ## Feature Status
 
