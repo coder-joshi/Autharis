@@ -14,8 +14,12 @@ import { userService } from "../../apps/server/src/modules/identity/user.service
 import { resetDatabase } from "../helpers/db.js";
 import { csrfFrom } from "../helpers/http.js";
 import { hashPassword } from "../../apps/server/src/infrastructure/cryptography/password.js";
-import { createLocalJWKSet, jwtVerify } from "jose";
+import { createLocalJWKSet, jwtVerify, SignJWT } from "jose";
 import { atHash } from "../../apps/server/src/modules/oidc/id-token.service.js";
+import {
+  getSigningKey,
+  SIGNING_ALG,
+} from "../../apps/server/src/infrastructure/cryptography/signing-keys.js";
 
 const callback = "https://app.example.com/callback";
 const verifier = "v".repeat(43);
@@ -207,6 +211,32 @@ describe("OAuth token endpoint", () => {
     );
     await expect(
       jwtVerify(`${noneHeader}.${payload}.`, createLocalJWKSet(jwks), {
+        issuer: "http://localhost:3000",
+        audience: client.clientId,
+        algorithms: ["RS256"],
+      }),
+    ).rejects.toThrow();
+
+    const tamperedSig = signature!.slice(0, -1) + (signature!.endsWith("A") ? "B" : "A");
+    await expect(
+      jwtVerify(`${header}.${payload}.${tamperedSig}`, createLocalJWKSet(jwks), {
+        issuer: "http://localhost:3000",
+        audience: client.clientId,
+        algorithms: ["RS256"],
+      }),
+    ).rejects.toThrow();
+
+    const { kid, privateKey } = await getSigningKey();
+    const past = Math.floor(Date.now() / 1000) - 3600;
+    const expiredIdToken = await new SignJWT({ sub: "user-1" })
+      .setProtectedHeader({ alg: SIGNING_ALG, kid })
+      .setIssuer("http://localhost:3000")
+      .setAudience(client.clientId)
+      .setIssuedAt(past - 600)
+      .setExpirationTime(past)
+      .sign(privateKey);
+    await expect(
+      jwtVerify(expiredIdToken, createLocalJWKSet(jwks), {
         issuer: "http://localhost:3000",
         audience: client.clientId,
         algorithms: ["RS256"],

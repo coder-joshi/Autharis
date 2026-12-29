@@ -116,6 +116,62 @@ describe("TRUST_PROXY rate limiting", () => {
     expect((await request(app).get("/admin")).status).not.toBe(429);
     expect((await request(app).get("/admin")).status).toBe(429);
   });
+
+  it("rate limits POST /login by IP and by email", async () => {
+    const ipApp = createApp({ limits: { loginIp: 2, loginEmail: 100 } });
+    const ipAgent = request.agent(ipApp);
+    const ipCsrf = await csrfFrom(ipAgent, "/login");
+    expect(
+      (
+        await ipAgent
+          .post("/login")
+          .type("form")
+          .send({ _csrf: ipCsrf, email: "a@example.com", password: "wrong-password-123" })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await ipAgent
+          .post("/login")
+          .type("form")
+          .send({ _csrf: ipCsrf, email: "b@example.com", password: "wrong-password-123" })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await ipAgent
+          .post("/login")
+          .type("form")
+          .send({ _csrf: ipCsrf, email: "c@example.com", password: "wrong-password-123" })
+      ).status,
+    ).toBe(429);
+
+    env.TRUST_PROXY = 1;
+    const emailApp = createApp({ limits: { loginIp: 100, loginEmail: 2 } });
+    const emailAgent = request.agent(emailApp);
+    const emailCsrf = await csrfFrom(emailAgent, "/login");
+    for (const [index, ip] of ["203.0.113.1", "203.0.113.2"].entries()) {
+      const res = await emailAgent
+        .post("/login")
+        .set("X-Forwarded-For", ip)
+        .type("form")
+        .send({ _csrf: emailCsrf, email: "target@example.com", password: `wrong-${index}` });
+      expect(res.status).toBe(400);
+    }
+    const blocked = await emailAgent
+      .post("/login")
+      .set("X-Forwarded-For", "203.0.113.3")
+      .type("form")
+      .send({ _csrf: emailCsrf, email: "TARGET@example.com", password: "wrong-password-123" });
+    expect(blocked.status).toBe(429);
+
+    const otherEmail = await emailAgent
+      .post("/login")
+      .set("X-Forwarded-For", "203.0.113.4")
+      .type("form")
+      .send({ _csrf: emailCsrf, email: "other@example.com", password: "wrong-password-123" });
+    expect(otherEmail.status).toBe(400);
+  });
 });
 
 describe("generic 4xx error handling", () => {

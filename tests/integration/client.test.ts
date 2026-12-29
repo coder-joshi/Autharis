@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { ZodError } from "zod";
+import { sha256Hex } from "../../apps/server/src/infrastructure/cryptography/tokens.js";
 import { db } from "../../apps/server/src/infrastructure/database/db.js";
 import { validateRedirectUri } from "../../apps/server/src/modules/clients/client.validation.js";
 import { clientService } from "../../apps/server/src/modules/clients/client.service.js";
@@ -36,6 +37,7 @@ describe("client registration", () => {
     const rows = await db.execute(sql`select secret_hash from
 oauth_client_secrets`);
     expect(rows.rows[0]?.secret_hash).not.toBe(clientSecret);
+    expect(rows.rows[0]?.secret_hash).toBe(sha256Hex(clientSecret!));
     expect(await clientService.verifySecret(client.id, clientSecret!)).toBe(true);
     expect(await clientService.verifySecret(client.id, "wrong")).toBe(false);
   });

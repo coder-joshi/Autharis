@@ -162,7 +162,12 @@ describe("OIDC UserInfo endpoint", () => {
   it("rejects unknown, expired, revoked, malformed, and oversized tokens with invalid_token", async () => {
     const { app, accessToken } = await exchangeWithScope("openid");
 
-    for (const bad of ["unknown-token", "bad token!", "a".repeat(600)]) {
+    for (const bad of [
+      "unknown-token",
+      "bad token!",
+      "a".repeat(600),
+      accessToken.slice(0, -1) + (accessToken.endsWith("A") ? "B" : "A"),
+    ]) {
       const res = await request(app).get("/userinfo").set("Authorization", `Bearer ${bad}`);
       expect(res.status).toBe(401);
       expect(res.body.error).toBe("invalid_token");

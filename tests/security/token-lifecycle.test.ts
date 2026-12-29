@@ -398,6 +398,20 @@ describe("token lifecycle", () => {
       ).body.error,
     ).toBe("invalid_grant");
 
+    // Tampered token (1 character flipped)
+    const rt: string = tokenRes.body.refresh_token;
+    const tamperedRt = rt.slice(0, -1) + (rt.endsWith("A") ? "B" : "A");
+    expect(
+      (
+        await authReq(
+          app,
+          "/token",
+          { grant_type: "refresh_token", refresh_token: tamperedRt },
+          auth,
+        )
+      ).body.error,
+    ).toBe("invalid_grant");
+
     // Disabled user
     await userService.disable(user.id);
     expect(
